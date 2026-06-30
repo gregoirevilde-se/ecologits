@@ -6959,6 +6959,280 @@
                 "tps": 91.9,
                 "ttft": 17.34
             }
+        },
+        {
+            "type": "model",
+            "provider": "stabilityai",
+            "name": "stable-diffusion-2",
+            "architecture": {
+                "type": "dense",
+                "parameters": 0.865
+            },
+            "warnings": null,
+            "sources": [
+                "https://huggingface.co/stabilityai/stable-diffusion-2-1",
+                "https://arxiv.org/abs/2511.17031"
+            ],
+            "diffusion": {
+                "flops_denoise_per_step": 1100000000000,
+                "default_steps": 50,
+                "latent_downscale": 8,
+                "is_video": false,
+                "default_guidance_scale": 7.5,
+                "cfg_double_pass": true,
+                "frame_attn_fraction": 0.0
+            },
+            "modality": "image"
+        },
+        {
+            "type": "model",
+            "provider": "stabilityai",
+            "name": "stable-diffusion-xl",
+            "architecture": {
+                "type": "dense",
+                "parameters": 2.6
+            },
+            "warnings": null,
+            "sources": [
+                "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0",
+                "https://arxiv.org/abs/2307.01952"
+            ],
+            "diffusion": {
+                "flops_denoise_per_step": 6700000000000,
+                "default_steps": 40,
+                "latent_downscale": 8,
+                "is_video": false,
+                "default_guidance_scale": 7.5,
+                "cfg_double_pass": true,
+                "frame_attn_fraction": 0.0
+            },
+            "modality": "image"
+        },
+        {
+            "type": "model",
+            "provider": "stabilityai",
+            "name": "stable-diffusion-3.5-large",
+            "architecture": {
+                "type": "dense",
+                "parameters": 8.0
+            },
+            "warnings": null,
+            "sources": [
+                "https://huggingface.co/stabilityai/stable-diffusion-3.5-large",
+                "https://arxiv.org/abs/2511.17031"
+            ],
+            "diffusion": {
+                "flops_denoise_per_step": 65000000000000,
+                "default_steps": 28,
+                "latent_downscale": 8,
+                "is_video": false,
+                "default_guidance_scale": 4.5,
+                "cfg_double_pass": false,
+                "frame_attn_fraction": 0.0
+            },
+            "modality": "image"
+        },
+        {
+            "type": "model",
+            "provider": "black_forest_labs",
+            "name": "flux.1-dev",
+            "architecture": {
+                "type": "dense",
+                "parameters": 12.0
+            },
+            "warnings": null,
+            "sources": [
+                "https://huggingface.co/black-forest-labs/FLUX.1-dev",
+                "https://arxiv.org/abs/2511.17031"
+            ],
+            "diffusion": {
+                "flops_denoise_per_step": 98000000000000,
+                "default_steps": 28,
+                "latent_downscale": 8,
+                "is_video": false,
+                "default_guidance_scale": 3.5,
+                "cfg_double_pass": false,
+                "frame_attn_fraction": 0.0
+            },
+            "modality": "image"
+        },
+        {
+            "type": "model",
+            "provider": "black_forest_labs",
+            "name": "flux.1-schnell",
+            "architecture": {
+                "type": "dense",
+                "parameters": 12.0
+            },
+            "warnings": null,
+            "sources": [
+                "https://huggingface.co/black-forest-labs/FLUX.1-schnell"
+            ],
+            "diffusion": {
+                "flops_denoise_per_step": 98000000000000,
+                "default_steps": 4,
+                "latent_downscale": 8,
+                "is_video": false,
+                "default_guidance_scale": 0.0,
+                "cfg_double_pass": false,
+                "frame_attn_fraction": 0.0
+            },
+            "modality": "image"
+        },
+        {
+            "type": "model",
+            "provider": "openai",
+            "name": "dall-e-3",
+            "architecture": {
+                "type": "dense",
+                "parameters": {
+                    "min": 2.6,
+                    "max": 12.0
+                }
+            },
+            "warnings": [
+                "model-arch-not-released"
+            ],
+            "sources": [
+                "https://platform.openai.com/docs/models#dall-e"
+            ],
+            "diffusion": {
+                "flops_denoise_per_step": {
+                    "min": 6700000000000,
+                    "max": 98000000000000
+                },
+                "default_steps": 40,
+                "latent_downscale": 8,
+                "is_video": false,
+                "default_guidance_scale": 7.5,
+                "cfg_double_pass": true,
+                "frame_attn_fraction": 0.45
+            },
+            "modality": "image"
+        },
+        {
+            "type": "model",
+            "provider": "google_genai",
+            "name": "imagen-3",
+            "architecture": {
+                "type": "dense",
+                "parameters": {
+                    "min": 2.6,
+                    "max": 12.0
+                }
+            },
+            "warnings": [
+                "model-arch-not-released"
+            ],
+            "sources": [
+                "https://deepmind.google/technologies/imagen-3/"
+            ],
+            "diffusion": {
+                "flops_denoise_per_step": {
+                    "min": 6700000000000,
+                    "max": 98000000000000
+                },
+                "default_steps": 40,
+                "latent_downscale": 8,
+                "is_video": false,
+                "default_guidance_scale": 7.5,
+                "cfg_double_pass": true,
+                "frame_attn_fraction": 0.45
+            },
+            "modality": "image"
+        },
+        {
+            "type": "model",
+            "provider": "google_genai",
+            "name": "imagen-4",
+            "architecture": {
+                "type": "dense",
+                "parameters": {
+                    "min": 8.0,
+                    "max": 20.0
+                }
+            },
+            "warnings": [
+                "model-arch-not-released"
+            ],
+            "sources": [
+                "https://deepmind.google/technologies/imagen/"
+            ],
+            "diffusion": {
+                "flops_denoise_per_step": {
+                    "min": 65000000000000,
+                    "max": 150000000000000
+                },
+                "default_steps": 40,
+                "latent_downscale": 8,
+                "is_video": false,
+                "default_guidance_scale": 7.5,
+                "cfg_double_pass": true,
+                "frame_attn_fraction": 0.45
+            },
+            "modality": "image"
+        },
+        {
+            "type": "model",
+            "provider": "midjourney",
+            "name": "midjourney-v6",
+            "architecture": {
+                "type": "dense",
+                "parameters": {
+                    "min": 2.6,
+                    "max": 12.0
+                }
+            },
+            "warnings": [
+                "model-arch-not-released"
+            ],
+            "sources": [
+                "https://docs.midjourney.com/"
+            ],
+            "diffusion": {
+                "flops_denoise_per_step": {
+                    "min": 6700000000000,
+                    "max": 98000000000000
+                },
+                "default_steps": 40,
+                "latent_downscale": 8,
+                "is_video": false,
+                "default_guidance_scale": 7.5,
+                "cfg_double_pass": true,
+                "frame_attn_fraction": 0.45
+            },
+            "modality": "image"
+        },
+        {
+            "type": "model",
+            "provider": "midjourney",
+            "name": "midjourney-v7",
+            "architecture": {
+                "type": "dense",
+                "parameters": {
+                    "min": 8.0,
+                    "max": 20.0
+                }
+            },
+            "warnings": [
+                "model-arch-not-released"
+            ],
+            "sources": [
+                "https://docs.midjourney.com/"
+            ],
+            "diffusion": {
+                "flops_denoise_per_step": {
+                    "min": 65000000000000,
+                    "max": 150000000000000
+                },
+                "default_steps": 40,
+                "latent_downscale": 8,
+                "is_video": false,
+                "default_guidance_scale": 7.5,
+                "cfg_double_pass": true,
+                "frame_attn_fraction": 0.45
+            },
+            "modality": "image"
         }
     ]
 }
