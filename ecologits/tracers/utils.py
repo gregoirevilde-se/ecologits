@@ -17,6 +17,7 @@ from ecologits.log import logger
 from ecologits.model_repository import ModalityTypes, ParametersMoE, models
 from ecologits.status_messages import (
     ErrorMessage,
+    ModalityAudioEditingUnvalidatedWarning,
     ModelNotRegisteredError,
     WarningMessage,
     ZoneNotRegisteredError,
@@ -252,6 +253,11 @@ def diffusion_impacts(
             logger.warning_once(str(w))
             out.add_warning(w)
 
+    if task in _EDITING_TASKS:
+        editing_warning = WarningMessage.from_code("modality-editing-unvalidated")
+        logger.warning_once(str(editing_warning))
+        out.add_warning(editing_warning)
+
     return out
 
 
@@ -357,6 +363,11 @@ def audio_impacts(
         for w in model.warnings:
             logger.warning_once(str(w))
             out.add_warning(w)
+
+    if task == "audio2audio":
+        audio_editing_warning = ModalityAudioEditingUnvalidatedWarning()
+        logger.warning_once(str(audio_editing_warning))
+        out.add_warning(audio_editing_warning)
 
     return out
 

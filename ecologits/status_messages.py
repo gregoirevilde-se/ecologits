@@ -81,6 +81,23 @@ class ElectricityMixWUEDefaultWarning(WarningMessage):
     message: str = "The electricity mix WUE factor is using the world default value, expect lower precision."
 
 
+class ModalityEditingUnvalidatedWarning(WarningMessage):
+    code: str = "modality-editing-unvalidated"
+    message: str = (
+        "The end-to-end energy mapping for editing tasks (img2img, inpaint, vid2vid) is unvalidated, "
+        "the result is returned as a bounded range instead of a point estimate."
+    )
+
+
+class ModalityAudioEditingUnvalidatedWarning(WarningMessage):
+    code: str = "modality-audio-editing-unvalidated"
+    message: str = (
+        "The end-to-end energy mapping for audio2audio editing is unvalidated: "
+        "the input-encode overhead and per-step energy parity with txt2audio are not measured. "
+        "The result is returned as a bounded range instead of a point estimate."
+    )
+
+
 class ModelNotRegisteredError(ErrorMessage):
     code: str = "model-not-registered"
     message: str = "The model is not registered in the model repository."
@@ -97,6 +114,8 @@ _warning_codes: dict[str, type[WarningMessage]] = {
     "electricity-mix-adpe-world": ElectricityMixADPeDefaultWarning,
     "electricity-mix-pe-world": ElectricityMixPEDefaultWarning,
     "electricity-mix-wue-world": ElectricityMixWUEDefaultWarning,
+    "modality-editing-unvalidated": ModalityEditingUnvalidatedWarning,
+    "modality-audio-editing-unvalidated": ModalityAudioEditingUnvalidatedWarning,
 }
 
 _error_codes: dict[str, type[ErrorMessage]] = {
