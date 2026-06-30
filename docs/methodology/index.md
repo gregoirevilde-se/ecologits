@@ -5,7 +5,7 @@
 The following methodologies are **currently available and implemented in EcoLogits**:
 
 - [x] [LLM Inference](llm_inference.md)
-- [x] [Video Generation](video_generation.md)
+- [x] [Video Generation](video_generation.md) (txt2vid, vid2vid)
 
 Upcoming methodologies ([join us](https://discord.gg/CAecQ2zM4n) to help speed up our progress):
 

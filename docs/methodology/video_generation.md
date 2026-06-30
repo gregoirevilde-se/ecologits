@@ -126,6 +126,78 @@ E_{\text{server}} \times
 $$
 
 
+### Fallback for unbenchmarked models
+
+When a model is not present in the video model registry (no empirical regression coefficients), EcoLogits falls back to the **FLOPs-based image generation methodology**. In this case:
+
+- Energy is estimated from architecture FLOPs, denoising steps, CFG, and frame count rather than from a fitted latency regression.
+- The `modality-video-flops-fallback` warning is attached to the result.
+- Precision is lower than for benchmarked models; the result is returned as a `RangeValue` interval.
+
+See [Image Generation](image_generation.md) for the full description of the FLOPs-based backend.
+
+#### Frame attention scaling for unbenchmarked video models
+
+When the FLOPs-based backend is used (fallback), the per-step FLOPs grow with the frame count $N_f$. Two distinct scaling regimes apply depending on architecture:
+
+- **MLP / FFN layers** — cost scales **linearly** with the number of tokens, i.e., $\propto N_f$.
+- **Full-sequence 3D attention** (used in HunyuanVideo, WAN, CogVideoX) — cost scales **quadratically**, i.e., $\propto N_f^2$, because every token attends to every other token across space *and* time.
+- **Sparse / causal attention** (used in LTX-Video) — cost is closer to linear or sub-linear.
+
+EcoLogits models this with a **mixed linear+quadratic frame scaling**:
+
+$$
+\text{frame\_scale}(N_f) = (1 - f) \cdot \frac{N_f}{N_f^{\text{default}}} + f \cdot \left(\frac{N_f}{N_f^{\text{default}}}\right)^2,
+$$
+
+where $N_f^{\text{default}}$ is the model's native clip length (from `models.json`), and $f \in [0, 1]$ is the **`frame_attn_fraction`**: the share of per-step FLOPs that come from full-sequence attention and therefore scale quadratically with frame count.
+
+**Calibration of $f$.** For the three open video models present in both the FLOPs registry (`models.json`) and the empirical latency registry (`video_models.json`), $f$ was fitted by requiring the frame-count scaling curve of this model to match the ratio $E_{\text{PR}}(N_f) / E_{\text{PR}}(N_f^{\text{ref}})$ from the PR #240 latency-based backend, with $N_f^{\text{ref}}$ corresponding to a 2-second clip.
+
+| Model | $N_f^{\text{default}}$ | Attention type | $f$ | Basis |
+|-------|------------------------|----------------|-----|-------|
+| HunyuanVideo | 129 | Full 3D attention | **0.64** | Empirically fitted |
+| WAN2.1-T2V-14B / 1.3B | 81 | Full 3D attention | **0.54** | Empirically fitted |
+| LTX-Video | 121 | Causal / sparse attention | **0.00** | Sub-linear; capped at 0 |
+| CogVideoX-2b / 5b, Mochi-1 | — | DiT 3D attention | **0.50** | Architecture estimate |
+| Closed video models | — | Unknown | **0.45–0.55** | Conservative estimate |
+| Image models | — | No temporal attention | **0.00** | By definition |
+
+!!! note "Limitation"
+
+    The fitted $f$ values are derived from the empirical latency regressions in `video_models.json`, which are themselves modelled (latency empirical, power inferred from datasheets). Direct per-architecture FLOPs profiling is needed to replace these estimates with ground-truth attention fractions.
+
+#### DiT / video sanity range
+
+To cross-check whether the U-Net-derived $\eta$ is applicable to DiT video models (SD3, Flux, CogVideoX, HunyuanVideo, WAN2.1, LTX-Video), we derive implied $\eta$ values from the video model registry. For each benchmarked open model, we compute:
+
+$$\eta_{\text{implied}} = \frac{E_{\text{GPU}}(\Delta T, P_{\text{server}})}{FLOPs_{\text{model}}(W, H, F)}$$
+
+where $E_{\text{GPU}} = (\Delta T / 3600) \times P_{\text{server}} \times f_{\text{GPU}}$ (with $f_{\text{GPU}} \approx 0.75$ for DGX-8 and $\approx 0.85$ for single-accelerator configs), and $\Delta T$ is estimated from the per-model latency regression at $1280 \times 720$, 49 frames, 50 steps.
+
+**Important caveat:** The power figures come from Jegham et al. "How Hungry is AI?" (arXiv:2505.09598). The `server_power` values are inferred from hardware datasheets and utilisation assumptions, not wattmeter measurements. Treating the result as ground truth would introduce circular reasoning; it is a directional sanity check only.
+
+| Model | Hardware | $\eta_{\text{min}}$ | $\eta_{\text{mean}}$ | $\eta_{\text{max}}$ | vs. U-Net range |
+|-------|----------|---------------------|----------------------|---------------------|-----------------|
+| HunyuanVideo | DGX H200 (8×) | 3.27 × 10⁻¹⁸ | 4.35 × 10⁻¹⁸ | 5.56 × 10⁻¹⁸ | overlaps [core within range, p97.5 ~24% above] |
+| WAN2.1-T2V-14B | DGX H200 (8×) | 3.77 × 10⁻¹⁸ | 5.01 × 10⁻¹⁸ | 6.40 × 10⁻¹⁸ | overlaps [mean ~34% above upper bound] |
+| LTX-Video | single H200 | 1.72 × 10⁻¹⁸ | 2.29 × 10⁻¹⁸ | 2.93 × 10⁻¹⁸ | overlaps [entirely at lower end, mean ~39% below central] |
+| **U-Net (A100 ref)** | A100 | 2.50 × 10⁻¹⁸ | 3.73 × 10⁻¹⁸ | 4.50 × 10⁻¹⁸ | *calibration reference* |
+
+All three implied ranges overlap the U-Net calibration band $[2.5, 4.5] \times 10^{-18}$ kWh/FLOP, which confirms the current range is directionally valid for DiT video models.
+
+## Closed and proprietary models
+
+For closed video models the architecture and FLOPs are not disclosed. Following the [proprietary models](proprietary_models.md) approach, each closed model is seeded from the **nearest open proxy** and its FLOPs and parameter counts are stored as a wide `RangeValue` carrying the `model-arch-not-released` warning.
+
+| Closed model | Provider | Open proxy basis |
+|--------------|----------|------------------|
+| Sora / Sora 2 | OpenAI | CogVideoX-5b — HunyuanVideo range |
+| Veo 2 / Veo 3 | Google | CogVideoX-5b — HunyuanVideo range |
+| Kling 1.6 / 2.0 | Kling | CogVideoX-5b — HunyuanVideo range |
+| Runway Gen-3 / Gen-4 | Runway | CogVideoX-5b — HunyuanVideo range |
+| Luma Dream Machine | Luma | CogVideoX-5b — HunyuanVideo range |
+
 ## Embodied impacts
 
 To determine the embodied impacts of a video generation request, we need to estimate the **hardware configuration** used to host the model and its lifetime. Embodied impacts account for resource extraction (e.g., minerals and metals), manufacturing, and transportation of the hardware.
