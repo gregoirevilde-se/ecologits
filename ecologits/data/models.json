@@ -6959,6 +6959,188 @@
                 "tps": 91.9,
                 "ttft": 17.34
             }
+        },
+        {
+            "type": "model",
+            "provider": "cvssp",
+            "name": "audioldm-s-full",
+            "architecture": {
+                "type": "dense",
+                "parameters": 0.421
+            },
+            "warnings": null,
+            "sources": [
+                "https://huggingface.co/cvssp/audioldm-s-full",
+                "https://arxiv.org/abs/2301.12503"
+            ],
+            "diffusion": {
+                "flops_denoise_per_step": 181000000000,
+                "default_steps": 200,
+                "default_guidance_scale": 2.5,
+                "cfg_double_pass": true,
+                "latent_downscale": 8,
+                "is_audio": true,
+                "default_duration_s": 10.0,
+                "default_sample_rate": 22050,
+                "duration_attn_fraction": 0.0
+            },
+            "modality": "audio"
+        },
+        {
+            "type": "model",
+            "provider": "cvssp",
+            "name": "audioldm2-full",
+            "architecture": {
+                "type": "dense",
+                "parameters": 1.1
+            },
+            "warnings": null,
+            "sources": [
+                "https://huggingface.co/cvssp/audioldm2-full",
+                "https://arxiv.org/abs/2308.05734"
+            ],
+            "diffusion": {
+                "flops_denoise_per_step": 473000000000,
+                "default_steps": 200,
+                "default_guidance_scale": 3.5,
+                "cfg_double_pass": true,
+                "latent_downscale": 8,
+                "is_audio": true,
+                "default_duration_s": 10.0,
+                "default_sample_rate": 16000,
+                "duration_attn_fraction": 0.0
+            },
+            "modality": "audio"
+        },
+        {
+            "type": "model",
+            "provider": "haoheliu",
+            "name": "make-an-audio",
+            "architecture": {
+                "type": "dense",
+                "parameters": 0.453
+            },
+            "warnings": null,
+            "sources": [
+                "https://huggingface.co/haoheliu/make-an-audio",
+                "https://arxiv.org/abs/2301.12661"
+            ],
+            "diffusion": {
+                "flops_denoise_per_step": 195000000000,
+                "default_steps": 100,
+                "default_guidance_scale": 3.0,
+                "cfg_double_pass": true,
+                "latent_downscale": 8,
+                "is_audio": true,
+                "default_duration_s": 10.0,
+                "default_sample_rate": 22050,
+                "duration_attn_fraction": 0.0
+            },
+            "modality": "audio"
+        },
+        {
+            "type": "model",
+            "provider": "haoheliu",
+            "name": "make-an-audio-2",
+            "architecture": {
+                "type": "dense",
+                "parameters": 0.937
+            },
+            "warnings": null,
+            "sources": [
+                "https://huggingface.co/haoheliu/make-an-audio-2",
+                "https://arxiv.org/abs/2305.18474"
+            ],
+            "diffusion": {
+                "flops_denoise_per_step": 403000000000,
+                "default_steps": 100,
+                "default_guidance_scale": 3.0,
+                "cfg_double_pass": true,
+                "latent_downscale": 8,
+                "is_audio": true,
+                "default_duration_s": 10.0,
+                "default_sample_rate": 22050,
+                "duration_attn_fraction": 0.0
+            },
+            "modality": "audio"
+        },
+        {
+            "type": "model",
+            "provider": "stabilityai",
+            "name": "stable-audio-open",
+            "architecture": {
+                "type": "dense",
+                "parameters": 1.21
+            },
+            "warnings": null,
+            "sources": [
+                "https://huggingface.co/stabilityai/stable-audio-open-1.0",
+                "https://arxiv.org/abs/2407.14358"
+            ],
+            "diffusion": {
+                "flops_denoise_per_step": 521000000000,
+                "default_steps": 100,
+                "default_guidance_scale": 7.0,
+                "cfg_double_pass": true,
+                "latent_downscale": 2048,
+                "is_audio": true,
+                "default_duration_s": 10.0,
+                "default_sample_rate": 44100,
+                "duration_attn_fraction": 0.3
+            },
+            "modality": "audio"
+        },
+        {
+            "type": "model",
+            "provider": "declare-lab",
+            "name": "tango-full",
+            "architecture": {
+                "type": "dense",
+                "parameters": 1.2
+            },
+            "warnings": null,
+            "sources": [
+                "https://huggingface.co/declare-lab/tango-full",
+                "https://arxiv.org/abs/2304.13731"
+            ],
+            "diffusion": {
+                "flops_denoise_per_step": 516000000000,
+                "default_steps": 200,
+                "default_guidance_scale": 3.0,
+                "cfg_double_pass": true,
+                "latent_downscale": 8,
+                "is_audio": true,
+                "default_duration_s": 10.0,
+                "default_sample_rate": 22050,
+                "duration_attn_fraction": 0.0
+            },
+            "modality": "audio"
+        },
+        {
+            "type": "model",
+            "provider": "declare-lab",
+            "name": "tango2-full",
+            "architecture": {
+                "type": "dense",
+                "parameters": 1.2
+            },
+            "warnings": null,
+            "sources": [
+                "https://huggingface.co/declare-lab/tango2-full",
+                "https://arxiv.org/abs/2404.09956"
+            ],
+            "diffusion": {
+                "flops_denoise_per_step": 516000000000,
+                "default_steps": 200,
+                "default_guidance_scale": 3.0,
+                "cfg_double_pass": true,
+                "latent_downscale": 8,
+                "is_audio": true,
+                "default_duration_s": 10.0,
+                "default_sample_rate": 22050,
+                "duration_attn_fraction": 0.0
+            },
+            "modality": "audio"
         }
     ]
 }

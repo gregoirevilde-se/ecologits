@@ -6,6 +6,7 @@ The following methodologies are **currently available and implemented in EcoLogi
 
 - [x] [LLM Inference](llm_inference.md)
 - [x] [Video Generation](video_generation.md)
+- [x] [Audio Generation](audio_generation.md) (txt2audio, audio2audio)
 
 Upcoming methodologies ([join us](https://discord.gg/CAecQ2zM4n) to help speed up our progress):
 
