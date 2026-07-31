@@ -57,7 +57,8 @@ class MessageStream(_MessageStream):
                 model_name=model_name,
                 output_token_count=output_tokens,
                 request_latency=request_latency,
-                electricity_mix_zone=EcoLogits.config.electricity_mix_zone
+                electricity_mix_zone=EcoLogits.config.electricity_mix_zone,
+                input_token_count=input_tokens,
             )
             self.impacts = impacts
 
@@ -104,7 +105,8 @@ class AsyncMessageStream(_AsyncMessageStream):
                 model_name=model_name,
                 output_token_count=output_tokens,
                 request_latency=request_latency,
-                electricity_mix_zone=EcoLogits.config.electricity_mix_zone
+                electricity_mix_zone=EcoLogits.config.electricity_mix_zone,
+                input_token_count=input_tokens,
             )
             self.impacts = impacts
 
@@ -194,7 +196,8 @@ def anthropic_chat_wrapper(
         model_name=model_name,
         output_token_count=response.usage.output_tokens,
         request_latency=request_latency,
-        electricity_mix_zone=EcoLogits.config.electricity_mix_zone
+        electricity_mix_zone=EcoLogits.config.electricity_mix_zone,
+        input_token_count=response.usage.input_tokens,
     )
     if impacts is not None:
         if EcoLogits.config.opentelemetry:
@@ -238,7 +241,8 @@ async def anthropic_async_chat_wrapper(
         model_name=model_name,
         output_token_count=response.usage.output_tokens,
         request_latency=request_latency,
-        electricity_mix_zone=EcoLogits.config.electricity_mix_zone
+        electricity_mix_zone=EcoLogits.config.electricity_mix_zone,
+        input_token_count=response.usage.input_tokens,
     )
     if impacts is not None:
         if EcoLogits.config.opentelemetry:

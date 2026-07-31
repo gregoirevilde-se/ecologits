@@ -30,76 +30,125 @@ HARDWARE_LIFESPAN = 3 * 365 * 24 * 60 * 60
 
 BATCH_SIZE = 64
 
+# Prefill energy constants (Mistral-7B on 1× A100 as baseline, Sarathi-Serve 2403.02310 Fig. 4)
+PREFILL_INTERCEPT_BASE_MS = 17.88   # fixed overhead per request (ms); scaled by gpu_required_count
+PREFILL_EFFICIENCY_LOW = 0.15       # Path A lower bound: prefill / decode per-token GPU energy ratio
+PREFILL_EFFICIENCY_HIGH = 0.25      # Path A upper bound
+PREFILL_TTFT_BASELINE_S = 0.44      # Mistral-7B median TTFT from OpenRouter (seconds)
+PREFILL_COEFF_BASELINE_MS = 0.062   # Mistral-7B prefill ms per input token
+
 dag = DAG()
 
 
 @dag.asset
-def gpu_energy(
+def gpu_energy_per_token_value(
         model_active_parameter_count: float,
-        output_token_count: float,
         batch_size: int,
         gpu_energy_alpha: float,
         gpu_energy_beta: float,
         gpu_energy_gamma: float,
-) -> ValueOrRange:
+) -> float:
     """
-    Compute energy consumption of a single GPU.
-
-    Args:
-        model_active_parameter_count: Number of active parameters of the model (in billion).
-        output_token_count: Number of generated tokens.
-        batch_size: Number of requests handled concurrently by the server.
-        gpu_energy_alpha: Alpha coefficient of the energy regression.
-        gpu_energy_beta: Beta coefficient of the energy regression.
-        gpu_energy_gamma: Beta coefficient of the energy regression.
+    Compute decode energy consumption per output token for a single GPU.
 
     Returns:
-        The energy consumption of a single GPU in kWh.
+        Energy per output token in kWh.
     """
-    gpu_energy_per_token = gpu_energy_alpha * math.exp(gpu_energy_beta * batch_size) * model_active_parameter_count + \
-        gpu_energy_gamma
-    gpu_energy_per_token /= 1000    # convert to kWh
-    return output_token_count * gpu_energy_per_token
+    val = (gpu_energy_alpha * math.exp(gpu_energy_beta * batch_size) * model_active_parameter_count
+           + gpu_energy_gamma)
+    return val / 1000
 
 
 @dag.asset
-def generation_latency(
-        model_active_parameter_count: float,
+def gpu_energy(
+        gpu_energy_per_token_value: float,
         output_token_count: float,
+) -> ValueOrRange:
+    """
+    Compute decode energy consumption of a single GPU.
+
+    Returns:
+        The decode energy consumption of a single GPU in kWh.
+    """
+    return output_token_count * gpu_energy_per_token_value
+
+
+@dag.asset
+def decode_latency_per_token(
+        model_active_parameter_count: float,
         batch_size: int,
         latency_alpha: float,
         latency_beta: float,
         latency_gamma: float,
-        request_latency: float,
         tps: Optional[float] = None,
+) -> float:
+    """
+    Compute the per-token decode latency in seconds.
+
+    Returns:
+        Decode latency per output token in seconds.
+    """
+    if tps is None:
+        return latency_alpha * model_active_parameter_count + latency_beta * batch_size + latency_gamma
+    return 1 / tps
+
+
+@dag.asset
+def generation_latency(
+        decode_latency_per_token: float,
+        output_token_count: float,
+        request_latency: float,
+        gpu_required_count: int,
+        input_token_count: Optional[int] = None,
+        coefficient_model: Optional[float] = None,
         ttft: Optional[float] = None,
 ) -> ValueOrRange:
     """
-    Compute the token generation latency in seconds.
-
-    Args:
-        model_active_parameter_count: Number of active parameters of the model (in billion).
-        output_token_count: Number of generated tokens.
-        batch_size: Number of requests handled concurrently by the server.
-        latency_alpha: Alpha coefficient of the latency regression.
-        latency_beta: Beta coefficient of the latency regression.
-        latency_gamma: Gamma coefficient of the latency regression.
-        request_latency: Measured request latency in seconds.
-        tps: Number of tokens generated per second by the model.
-        ttft: Time-to-first-token latency in seconds.
+    Compute the total request latency in seconds (decode + prefill).
 
     Returns:
         The token generation latency in seconds.
     """
-    if tps is None:
-        latency_per_token = latency_alpha * model_active_parameter_count + latency_beta * batch_size + latency_gamma
+    if input_token_count is not None and coefficient_model is not None:
+        latency_first_token = (coefficient_model * input_token_count
+                               + PREFILL_INTERCEPT_BASE_MS * gpu_required_count) / 1000
     else:
-        latency_per_token = 1 / tps
-    latency_first_token = ttft or 0
-    gpu_latency = output_token_count * latency_per_token + latency_first_token
+        latency_first_token = ttft or 0
+    gpu_latency = output_token_count * decode_latency_per_token + latency_first_token
     if request_latency < gpu_latency:
         return request_latency
     return gpu_latency
+
+
+@dag.asset
+def gpu_prefill_energy(
+        gpu_energy_per_token_value: float,
+        decode_latency_per_token: float,
+        gpu_required_count: int,
+        input_token_count: Optional[int] = None,
+        coefficient_model: Optional[float] = None,
+) -> ValueOrRange:
+    """
+    Compute prefill energy consumption of a single GPU as a RangeValue.
+
+    Uses two bounding approaches:
+    - Path A (efficiency ratio): prefill is 15–25% as energy-intensive per token as decode.
+    - Path B (time-based): GPU runs at the same average power as during decode, proportional to prefill time.
+
+    Returns:
+        Prefill energy per GPU in kWh, or 0.0 when input_token_count or coefficient_model is unavailable.
+    """
+    if input_token_count is None or coefficient_model is None:
+        return 0.0
+    t_prefill_s = (coefficient_model * input_token_count
+                   + PREFILL_INTERCEPT_BASE_MS * gpu_required_count) / 1000
+    path_a_low = gpu_energy_per_token_value * PREFILL_EFFICIENCY_LOW * input_token_count
+    path_a_high = gpu_energy_per_token_value * PREFILL_EFFICIENCY_HIGH * input_token_count
+    path_b = gpu_energy_per_token_value * t_prefill_s / decode_latency_per_token
+    return RangeValue(
+        min=min(path_a_low, path_b),
+        max=max(path_a_high, path_b),
+    )
 
 
 @dag.asset
@@ -185,7 +234,8 @@ def request_energy(
 def request_it_energy(
         server_energy: float,
         gpu_required_count: int,
-        gpu_energy: ValueOrRange
+        gpu_energy: ValueOrRange,
+        gpu_prefill_energy: ValueOrRange,
 ) -> ValueOrRange:
     """
     Compute the IT energy consumption of the request before data center overhead.
@@ -193,12 +243,13 @@ def request_it_energy(
     Args:
         server_energy: Energy consumption of the server in kWh.
         gpu_required_count: Number of required GPUs to load the model.
-        gpu_energy: Energy consumption of a single GPU in kWh.
+        gpu_energy: Decode energy consumption of a single GPU in kWh.
+        gpu_prefill_energy: Prefill energy consumption of a single GPU in kWh.
 
     Returns:
         The IT energy consumption of the request in kWh.
     """
-    return server_energy + gpu_required_count * gpu_energy
+    return server_energy + gpu_required_count * (gpu_energy + gpu_prefill_energy)
 
 
 @dag.asset
@@ -439,6 +490,8 @@ def compute_llm_impacts_dag(
         batch_size: Optional[float] = BATCH_SIZE,
         tps: Optional[float] = None,
         ttft: Optional[float] = None,
+        input_token_count: Optional[int] = None,
+        coefficient_model: Optional[float] = None,
 ) -> dict[str, ValueOrRange]:
     """
     Compute the impacts dag of an LLM generation request.
@@ -474,6 +527,8 @@ def compute_llm_impacts_dag(
         batch_size: Number of requests handled concurrently by the server.
         tps: Number of tokens generated per second by the model (optional).
         ttft: Time-to-first-token latency in seconds (optional).
+        input_token_count: Number of input (prompt) tokens (optional).
+        coefficient_model: Prefill ms-per-input-token coefficient derived from TTFT (optional).
     Returns:
         The environmental impacts dag with all intermediate states.
     """
@@ -508,6 +563,8 @@ def compute_llm_impacts_dag(
         batch_size=batch_size,
         tps=tps,
         ttft=ttft,
+        input_token_count=input_token_count,
+        coefficient_model=coefficient_model,
     )
     return results
 
@@ -525,6 +582,8 @@ def compute_llm_impacts(
         request_latency: Optional[float] = None,
         tps: Optional[float] = None,
         ttft: Optional[float] = None,
+        input_token_count: Optional[int] = None,
+        coefficient_model: Optional[float] = None,
         **kwargs: Any
 ) -> Impacts:
     """
@@ -543,6 +602,8 @@ def compute_llm_impacts(
         request_latency: Measured request latency in seconds.
         tps: Number of tokens generated per second by the model.
         ttft: Time-to-first-token latency in seconds.
+        input_token_count: Number of input (prompt) tokens.
+        coefficient_model: Prefill ms-per-input-token coefficient derived from TTFT.
         **kwargs: Any other optional parameter.
     Returns:
         The impacts of an LLM generation request.
@@ -580,6 +641,8 @@ def compute_llm_impacts(
             datacenter_wue=datacenter_wue,
             tps=tps,
             ttft=ttft,
+            input_token_count=input_token_count,
+            coefficient_model=coefficient_model,
             **kwargs
         )
         for field in fields:

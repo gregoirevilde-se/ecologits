@@ -52,7 +52,8 @@ def mistralai_chat_wrapper(
         model_name=response.model,
         output_token_count=response.usage.completion_tokens,
         request_latency=request_latency,
-        electricity_mix_zone=EcoLogits.config.electricity_mix_zone
+        electricity_mix_zone=EcoLogits.config.electricity_mix_zone,
+        input_token_count=response.usage.prompt_tokens,
     )
     if impacts is not None:
         if EcoLogits.config.opentelemetry:
@@ -147,7 +148,8 @@ async def mistralai_async_chat_wrapper(
         model_name=response.model,
         output_token_count=response.usage.completion_tokens,
         request_latency=request_latency,
-        electricity_mix_zone=EcoLogits.config.electricity_mix_zone
+        electricity_mix_zone=EcoLogits.config.electricity_mix_zone,
+        input_token_count=response.usage.prompt_tokens,
     )
     if impacts is not None:
         if EcoLogits.config.opentelemetry:

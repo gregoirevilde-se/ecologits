@@ -52,6 +52,7 @@ def google_genai_content_wrapper(
         output_token_count=output_tokens,
         request_latency=request_latency,
         electricity_mix_zone=EcoLogits.config.electricity_mix_zone,
+        input_token_count=input_tokens,
     )
     if impacts is not None:
         if EcoLogits.config.opentelemetry:
@@ -108,6 +109,7 @@ def google_genai_content_stream_wrapper(
                 output_token_count=output_tokens,
                 request_latency=request_latency,
                 electricity_mix_zone=EcoLogits.config.electricity_mix_zone,
+                input_token_count=input_tokens,
             )
             if impacts is not None:
                 if EcoLogits.config.opentelemetry:
@@ -159,6 +161,7 @@ async def google_genai_async_content_wrapper(
         output_token_count=output_tokens,
         request_latency=request_latency,
         electricity_mix_zone=EcoLogits.config.electricity_mix_zone,
+        input_token_count=input_tokens,
     )
     if impacts is not None:
         if EcoLogits.config.opentelemetry:
@@ -199,6 +202,7 @@ async def _generator(
                 output_token_count=output_tokens,
                 request_latency=request_latency,
                 electricity_mix_zone=EcoLogits.config.electricity_mix_zone,
+                input_token_count=input_tokens,
             )
             if impacts is not None:
                 if EcoLogits.config.opentelemetry:

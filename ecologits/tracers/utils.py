@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pydantic import BaseModel
 
 from ecologits.electricity_mix_repository import electricity_mixes
-from ecologits.impacts.llm import compute_llm_impacts
+from ecologits.impacts.llm import PREFILL_COEFF_BASELINE_MS, PREFILL_TTFT_BASELINE_S, compute_llm_impacts
 from ecologits.impacts.modeling import GWP, PE, WCF, ADPe, Embodied, Energy, Usage
 from ecologits.log import logger
 from ecologits.model_repository import ParametersMoE, models
@@ -64,20 +64,14 @@ def llm_impacts(
     model_name: str,
     output_token_count: int,
     request_latency: float,
-    electricity_mix_zone: str | None  = None,
+    electricity_mix_zone: str | None = None,
+    input_token_count: int | None = None,
 ) -> ImpactsOutput:
     """
     High-level function to compute the impacts of an LLM generation request.
 
-    Args:
-        provider: Name of the provider.
-        model_name: Name of the LLM used.
-        output_token_count: Number of generated tokens.
-        request_latency: Measured request latency in seconds.
-        electricity_mix_zone: ISO 3166-1 alpha-3 code of the electricity mix zone (WOR by default).
-
-    Returns:
-        The impacts of an LLM generation request.
+    When input_token_count is provided and the model has a deployment.ttft value,
+    GPU prefill energy is modelled separately via gpu_prefill_energy() in the DAG.
     """
 
     model = models.find_model(provider=provider, model_name=model_name)
@@ -107,6 +101,11 @@ def llm_impacts(
         logger.warning_once(str(error))
         return ImpactsOutput(errors=[error])
 
+    ttft = model.deployment.ttft if model.deployment else None
+    coefficient_model = None
+    if ttft is not None:
+        coefficient_model = PREFILL_COEFF_BASELINE_MS * ttft / PREFILL_TTFT_BASELINE_S
+
     impacts = compute_llm_impacts(
         model_active_parameter_count=model_active_params,
         model_total_parameter_count=model_total_params,
@@ -119,7 +118,9 @@ def llm_impacts(
         datacenter_pue=datacenter_pue,
         datacenter_wue=datacenter_wue,
         tps=model.deployment.tps if model.deployment else None,
-        ttft=model.deployment.ttft if model.deployment else None,
+        ttft=ttft,
+        input_token_count=input_token_count,
+        coefficient_model=coefficient_model,
     )
     impacts = ImpactsOutput.model_validate(impacts.model_dump())
 

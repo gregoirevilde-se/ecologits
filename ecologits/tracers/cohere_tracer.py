@@ -59,7 +59,8 @@ def cohere_chat_wrapper(
         model_name=model_name,
         output_token_count=output_tokens,
         request_latency=request_latency,
-        electricity_mix_zone=EcoLogits.config.electricity_mix_zone
+        electricity_mix_zone=EcoLogits.config.electricity_mix_zone,
+        input_token_count=response.meta.tokens.input_tokens,
     )
     if impacts is not None:
         if EcoLogits.config.opentelemetry:
@@ -103,7 +104,8 @@ async def cohere_async_chat_wrapper(
         model_name=model_name,
         output_token_count=output_tokens,
         request_latency=request_latency,
-        electricity_mix_zone=EcoLogits.config.electricity_mix_zone
+        electricity_mix_zone=EcoLogits.config.electricity_mix_zone,
+        input_token_count=response.meta.tokens.input_tokens,
     )
     if impacts is not None:
         if EcoLogits.config.opentelemetry:
@@ -150,7 +152,8 @@ def cohere_stream_chat_wrapper(
                 model_name=model_name,
                 output_token_count=output_tokens,
                 request_latency=request_latency,
-                electricity_mix_zone=EcoLogits.config.electricity_mix_zone
+                electricity_mix_zone=EcoLogits.config.electricity_mix_zone,
+                input_token_count=event.response.meta.tokens.input_tokens,
             )
 
             if impacts is not None:
@@ -200,7 +203,8 @@ async def cohere_async_stream_chat_wrapper(
                 model_name=model_name,
                 output_token_count=output_tokens,
                 request_latency=request_latency,
-                electricity_mix_zone=EcoLogits.config.electricity_mix_zone
+                electricity_mix_zone=EcoLogits.config.electricity_mix_zone,
+                input_token_count=event.response.meta.tokens.input_tokens,
             )
             if impacts is not None:
                 if EcoLogits.config.opentelemetry:

@@ -92,7 +92,8 @@ def huggingface_chat_wrapper_non_stream(
         model_name=model_name,
         output_token_count=output_tokens,
         request_latency=request_latency,
-        electricity_mix_zone=EcoLogits.config.electricity_mix_zone
+        electricity_mix_zone=EcoLogits.config.electricity_mix_zone,
+        input_token_count=input_tokens,
     )
     if impacts is not None:
         if EcoLogits.config.opentelemetry:
@@ -137,7 +138,8 @@ def huggingface_chat_wrapper_stream(
             model_name=model_name,
             output_token_count=output_tokens,
             request_latency=request_latency,
-            electricity_mix_zone=EcoLogits.config.electricity_mix_zone
+            electricity_mix_zone=EcoLogits.config.electricity_mix_zone,
+            input_token_count=input_tokens,
         )
         if impacts is not None:
             if EcoLogits.config.opentelemetry \
@@ -202,7 +204,8 @@ async def huggingface_async_chat_wrapper_non_stream(
         model_name=model_name,
         output_token_count=output_tokens,
         request_latency=request_latency,
-        electricity_mix_zone=EcoLogits.config.electricity_mix_zone
+        electricity_mix_zone=EcoLogits.config.electricity_mix_zone,
+        input_token_count=input_tokens,
     )
     if impacts is not None:
         if EcoLogits.config.opentelemetry:
@@ -247,7 +250,8 @@ async def huggingface_async_chat_wrapper_stream(
             model_name=model_name,
             output_token_count=output_tokens,
             request_latency=request_latency,
-            electricity_mix_zone=EcoLogits.config.electricity_mix_zone
+            electricity_mix_zone=EcoLogits.config.electricity_mix_zone,
+            input_token_count=input_tokens,
         )
         if impacts is not None:
             if EcoLogits.config.opentelemetry \

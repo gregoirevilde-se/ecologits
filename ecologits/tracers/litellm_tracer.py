@@ -138,7 +138,8 @@ def litellm_chat_wrapper_non_stream(
         model_name=model_match[1],
         output_token_count=response.usage.completion_tokens,
         request_latency=request_latency,
-        electricity_mix_zone=EcoLogits.config.electricity_mix_zone
+        electricity_mix_zone=EcoLogits.config.electricity_mix_zone,
+        input_token_count=response.usage.prompt_tokens,
     )
     if impacts is not None:
         if EcoLogits.config.opentelemetry:
@@ -198,7 +199,8 @@ async def litellm_async_chat_wrapper_base(
         model_name=model_match[1],
         output_token_count=response.usage.completion_tokens,
         request_latency=request_latency,
-        electricity_mix_zone=EcoLogits.config.electricity_mix_zone
+        electricity_mix_zone=EcoLogits.config.electricity_mix_zone,
+        input_token_count=response.usage.prompt_tokens,
     )
     if impacts is not None:
         if EcoLogits.config.opentelemetry:
