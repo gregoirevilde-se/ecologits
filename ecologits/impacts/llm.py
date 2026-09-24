@@ -30,8 +30,8 @@ HARDWARE_LIFESPAN = 3 * 365 * 24 * 60 * 60
 
 BATCH_SIZE = 64
 
-# Prefill energy constants (Mistral-7B on 1× A100 as baseline, Sarathi-Serve 2403.02310 Fig. 4)
-PREFILL_INTERCEPT_BASE_MS = 17.88   # fixed overhead per request (ms); scaled by gpu_required_count
+# Prefill energy constants (Mistral-7B on 1x A100 as baseline, Sarathi-Serve 2403.02310 Fig. 4)
+PREFILL_INTERCEPT_BASE_MS = 17.88   # fixed overhead per request (ms), independent of GPU count
 PREFILL_EFFICIENCY_LOW = 0.15       # Path A lower bound: prefill / decode per-token GPU energy ratio
 PREFILL_EFFICIENCY_HIGH = 0.25      # Path A upper bound
 PREFILL_TTFT_BASELINE_S = 0.44      # Mistral-7B median TTFT from OpenRouter (seconds)
@@ -93,12 +93,23 @@ def decode_latency_per_token(
     return 1 / tps
 
 
+def prefill_latency(
+        input_token_count: int,
+        coefficient_model: float,
+) -> float:
+    """
+    Compute time-to-first-token in seconds from the per-model prefill coefficient.
+
+    The intercept is a fixed per-request overhead and does not scale with the number of GPUs.
+    """
+    return (coefficient_model * input_token_count + PREFILL_INTERCEPT_BASE_MS) / 1000
+
+
 @dag.asset
 def generation_latency(
         decode_latency_per_token: float,
         output_token_count: float,
         request_latency: float,
-        gpu_required_count: int,
         input_token_count: Optional[int] = None,
         coefficient_model: Optional[float] = None,
         ttft: Optional[float] = None,
@@ -110,8 +121,7 @@ def generation_latency(
         The token generation latency in seconds.
     """
     if input_token_count is not None and coefficient_model is not None:
-        latency_first_token = (coefficient_model * input_token_count
-                               + PREFILL_INTERCEPT_BASE_MS * gpu_required_count) / 1000
+        latency_first_token = prefill_latency(input_token_count, coefficient_model)
     else:
         latency_first_token = ttft or 0
     gpu_latency = output_token_count * decode_latency_per_token + latency_first_token
@@ -124,7 +134,6 @@ def generation_latency(
 def gpu_prefill_energy(
         gpu_energy_per_token_value: float,
         decode_latency_per_token: float,
-        gpu_required_count: int,
         input_token_count: Optional[int] = None,
         coefficient_model: Optional[float] = None,
 ) -> ValueOrRange:
@@ -132,7 +141,7 @@ def gpu_prefill_energy(
     Compute prefill energy consumption of a single GPU as a RangeValue.
 
     Uses two bounding approaches:
-    - Path A (efficiency ratio): prefill is 15–25% as energy-intensive per token as decode.
+    - Path A (efficiency ratio): prefill is 15-25% as energy-intensive per token as decode.
     - Path B (time-based): GPU runs at the same average power as during decode, proportional to prefill time.
 
     Returns:
@@ -140,8 +149,7 @@ def gpu_prefill_energy(
     """
     if input_token_count is None or coefficient_model is None:
         return 0.0
-    t_prefill_s = (coefficient_model * input_token_count
-                   + PREFILL_INTERCEPT_BASE_MS * gpu_required_count) / 1000
+    t_prefill_s = prefill_latency(input_token_count, coefficient_model)
     path_a_low = gpu_energy_per_token_value * PREFILL_EFFICIENCY_LOW * input_token_count
     path_a_high = gpu_energy_per_token_value * PREFILL_EFFICIENCY_HIGH * input_token_count
     path_b = gpu_energy_per_token_value * t_prefill_s / decode_latency_per_token
