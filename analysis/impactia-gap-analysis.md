@@ -1,137 +1,227 @@
-# Gap Analysis: Impact'IA ↔ EcoLogits / CodeCarbon / BoaviztAPI / BoAmps
+# Gap Analysis: AI Emissions Frameworks ↔ EcoLogits
 
-> **Document scope:** Read-only analysis against EcoLogits `origin/main` (v0.11.0, commit `4215423`).  
-> **Impact'IA source:** *Guide méthodologique de la calculatrice Impact'IA*, SNCF Direction Numérique + Wavestone + Resilio, v1.0, July 21 2026, CC-BY-NC-SA.  
-> **Unification spine:** ITU-T L.1801 (approved 2026-02-06, freely available, twinned as ETSI ES 204 135).
+> **Document scope:** analysis against EcoLogits `main` (v0.11.1, commit `3d9c4e8`), with branch state as of 2026-09-24.
+>
+> **Sources under comparison:**
+>
+> | Source | What it is | Reference used |
+> |--------|-----------|----------------|
+> | **Impact'IA** | Project-level calculator (Excel + methodology guide) | [SNCFdevelopers/ImpactIA](https://github.com/SNCFdevelopers/ImpactIA) commit `e946ba0`, CC-BY-NC-SA — guide, calculator workbook, and SNCF's own EcoLogits comparison dated 2026-09-10 |
+> | **Watershed** | Corporate Scope 3 Cat. 1 accounting framework | *Estimating GHG Emissions from AI Use*, Watershed, 2026 (lead author John Bistline) |
+> | **GSF SCI for AI** | Conformance specification | Green Software Foundation, cited by branch (`main` / `dev`) |
+> | **ecoact-responsible-ai** | Deployed corporate inventory application | [SE-Sustainability-Business/ecoact-responsible-ai](https://github.com/SE-Sustainability-Business/ecoact-responsible-ai) v0.1.18, commit `04ce40d` |
+> | **CodeCarbon / BoaviztAPI / BoAmps** | Measurement, hardware LCA, reporting schema | Referenced throughout |
+>
+> **Unification spine:** ITU-T L.1801 (approved 2026-02-06, twinned as ETSI ES 204 135).
+
+**These sources sit at different layers and are complementary rather than competing.** Impact'IA is a bottom-up project calculator that needs a per-request engine underneath it. Watershed is a top-down corporate accounting framework that defines what a company must report and deliberately publishes no code. SCI for AI defines what makes a reported score conformant. ecoact-responsible-ai is a working instance of the corporate-inventory layer, and it is built by orchestrating EcoLogits and BoaviztAPI. EcoLogits is the engine underneath all of them — see §10.
 
 ---
 
-## 1. Source summary
+## 0. What changed in this revision
 
-Impact'IA is a project-level environmental calculator for Generative AI usage, commissioned by SNCF Digital. It is delivered today as an Excel workbook (not as open code) and covers 33 models from four providers (OpenAI, Anthropic, Mistral, Google). The methodology guide is open under CC-BY-NC-SA.
+| Area | Change |
+|------|--------|
+| **Impact'IA is now open source** | The calculator workbook and SNCF's own EcoLogits comparison are public. Every Impact'IA claim below was previously checked against a PDF that could not be followed externally; cell formulas can now be read directly. This closes five open verification items (§5.1–5.5) and revises two factors. |
+| **EcoLogits `main`** | v0.11.0 → v0.11.1 (`3d9c4e8`). Documentation and dependencies only; no methodology change. |
+| **Gap #1 is implemented** | `feat/prefill-energy-dag` models input-token prefill energy. A defect found against the workbook — the intercept was scaled by GPU count — has been fixed in commit `b6ada3f`. See §3.1. |
+| **New framework** | ecoact-responsible-ai added (§1.4). It is a production instance of the layer §10 previously argued was missing. |
 
-**Stated indicators:**
+**Two earlier conclusions are retired.** The statement that Impact'IA is "unavailable publicly" no longer holds. And the claim that EcoLogits' embodied server term is an outlier by 2.7–4.8× was already retracted; the open-sourced factors narrow the agreement from 0.97× to 0.87× but do not restore the original finding. See §3.4.
 
-| Indicator | Unit | Rationale |
-|-----------|------|-----------|
-| Electricity | kWh | Primary structural driver; proxy for GWP |
-| Global Warming Potential (GWP) | kgCO₂eq | Regulatory compliance (BEGES, CSRD), location-based per ISO 14040/14044 |
-| Water Usage (WU) | m³ eq (AWARE-weighted) | Comprehensible to users; correlated with GWP so no additional design lever |
+---
 
-The remaining 13 PEF indicators (acidification, eutrophication, ecotoxicity, ozone depletion, ionising radiation, photochemical ozone formation, fine particles, human toxicity cancerogenic/non-cancerogenic, land use, fossil resource use, mineral/metal resource use) are explicitly **dropped** on grounds of user comprehension and limited eco-design leverage.
+## 1. Source summaries
 
-**Data dependency:** All hardware embodied factors (GPU, server, HDD, network equipment, building) are sourced from the proprietary **ResilioDB** (Resilio), identified by SHA256 model hashes. No open replacement is currently available for these values. This is the primary portability barrier for the methodology.
+### 1.1 Impact'IA
 
-**Key relationship to EcoLogits:** The guide explicitly states *"Nous avons choisi Ecologits comme socle de notre modélisation de l'empreinte liée à l'inférence"* (p.38) and cites Ecologits v0.10 for: `batch = 64`, `PUE` per provider, `FE_monde = 0.47301 kgCO₂e/kWh`, `GPU power = 0.7 kW`, `8 GPU/server`, `hardware lifespan = 3 years`. The enrichments described in the guide have been shared with the EcoLogits team ("Ces réflexions ont été partagées avec Ecologits", p.38).
+A project-level environmental calculator for generative AI usage, commissioned by SNCF Direction Numérique with Wavestone and Resilio. Delivered as an Excel workbook plus a methodology guide, covering 33 models from four providers (OpenAI, Anthropic, Mistral, Google).
 
-**Relationship to media generation:** Impact'IA explicitly did **not** model image, audio, or video generation ("ces valeurs n'ont pas été vérifiées", p.33). This is precisely the scope of EcoLogits `feature/media-generation-methodology` (the branch currently checked out), which adds image/video/audio diffusion models — a clean complementarity.
+**Indicators:** electricity (kWh), GWP (kgCO₂eq, location-based per ISO 14040/14044), water usage (m³ eq, AWARE-weighted). The remaining 13 PEF indicators are explicitly dropped on grounds of user comprehension and limited eco-design leverage.
+
+**Relationship to EcoLogits.** The guide states *"Nous avons choisi Ecologits comme socle de notre modélisation de l'empreinte liée à l'inférence"* (p.38). The open-sourced factor library makes the dependency concrete: it cites **"Ecologits v0.9"** as the source for non-GPU server power (1.2 kW), batch size 64, GPU memory, quantisation bits, hardware lifespan, and all six energy and latency regression coefficients.
+
+**Data dependency.** Hardware embodied factors come from the proprietary **ResilioDB**, identified by SHA256 model hashes. Open-sourcing the workbook exposed the *values* but not the underlying LCA models, so this remains the primary portability barrier.
+
+**Media generation** is explicitly out of scope ("ces valeurs n'ont pas été vérifiées"), which is a clean complementarity with EcoLogits v0.11's image and video coverage.
+
+### 1.2 Watershed
+
+A corporate GHG accounting framework for Scope 3 Category 1, structured as three tiers of decreasing uncertainty: **Spend** → **Activity** → **Provider**. The functional unit is kgCO₂e per million tokens (MTok), and the reporting boundary is the reporting-entity-year.
+
+Its distinctive contributions are boundary discipline, the tiering concept itself, and the only concrete provider-disclosure schema in any of these documents. Unlike the other sources it includes **idle and reserved capacity** in the attribution boundary.
+
+It publishes no implementation. Its Activity Tier depends on per-model energy intensities it cannot supply, and its Provider Tier depends on telemetry that currently exists for one model family on inference and one on training.
+
+### 1.3 GSF SCI for AI
+
+A conformance specification extending ISO/IEC 21031:2024 (the SCI standard) to AI workloads. It is the only source here with normative `shall` / `should` / `may` language, and it specifies the widest lifecycle boundary — naming orchestration, gateways, load balancers, observability, storage, artifacts and caching as in-boundary components that the other frameworks omit.
+
+Two cautions apply. The ratified text on `main` is considerably thinner than the `dev` branch that is usually quoted, and it gives `SCI = C / R` rather than the `(O + M) per R` form. It also drops the continuous-validation stage from ISO 22989, which is where retraining lives.
+
+### 1.4 ecoact-responsible-ai
+
+A Dash + FastAPI application by EcoAct that computes an organisation's AI footprint at project-month granularity across four data sources: cloud assets (BoaviztAPI), LLM usage (EcoLogits), application usage, and team habits.
+
+It is architecturally significant because it **does not model from scratch** — it pins EcoLogits as its LLM engine and BoaviztAPI for hardware, and reports GWP, ADPe, PE, WCF, energy and an SCI intensity (`sci_per_token`). It ingests usage from four upload formats plus LangSmith telemetry.
+
+| Aspect | Position |
+|--------|----------|
+| Training | Excluded explicitly (not by omission) |
+| Electricity basis | Location-based only |
+| Storage | 0.0065 kWh/GB/yr, Aslan et al. |
+| Network | 0.00124 kgCO₂e/GB, NegaOctet, fibre France only |
+| End-user devices | Modelled — team laptops, phones, monitors via Boavizta archetypes |
+| Cached tokens | Weighted 1/6 on the Excel path, 0 via LangSmith |
+
+Its **spend-to-emissions tool** is the notable design: rather than applying a sector emission factor, it inverts provider API list prices into a token count and runs the normal activity-based path. A spend input therefore produces a physically-modelled result. This is methodologically stronger than Watershed's Spend Tier (§4.5).
 
 ---
 
 ## 2. Stage-by-stage coverage matrix
 
-Symbols: **M** = Modeled; **E** = Excluded with justification; **–** = Out of scope / not applicable; **P** = Partial.
+Symbols: **M** = modelled · **P** = partial · **B** = in boundary, no method · **E** = excluded with justification · **Meas** = can measure (self-hosted) · **–** = absent.
 
-| Stage | Sub-stage | Impact'IA | EcoLogits v0.11 | CodeCarbon | BoaviztAPI |
-|-------|-----------|-----------|-----------------|------------|------------|
-| **Pre-training** | Data generation & storage | **M** (HDD storage, ~9% of inference GWP) | – | Can measure (use phase) | Component: HDD (no storage-array archetype) |
-| | Data annotation | **E** (0.1%; workstation only) | – | Can measure | Terminal archetypes |
-| | R&D / test training | **M** (×4 multiplier on final training) | – | Can measure | – |
-| **Training** | Final training run | **M** (FLOPS top-down, Epoch AI) | – | Can measure | – |
-| **Pre-inference** | RAG embedding | **M** (latency from Qwen3-8B benchmark) | – (listed as upcoming) | Can measure | No dedicated endpoint |
-| **Inference** | Prefill – input tokens | **M** (TTFT = coefficient × #tokens_in + 17.88) | **P** (TTFT as latency floor; no per-input-token energy scaling) | Can measure | – |
-| | Decode – output tokens | **M** (from EcoLogits) | **M** (core scope) | Can measure | – |
-| | App front & orchestration | **M** (4 vCPU / 16 GiB node standard) | – | Can measure | Cloud instance archetypes |
-| | In-DC network gear | **M** (firewall + router + switch, ResilioDB) | – | – | **No endpoint** |
-| | Building/facility embodied | **M** (`FE_batiment = 0.046 kgCO₂e/kWh`) | **P** (PUE covers energy overhead; no embodied facility term) | – | – |
-| | External network (WAN) | **E** (4%; outside project scope) | – | – | – |
-| **End-user** | Terminal | **E** (10%; outside eco-design scope) | – | Can measure | Terminal archetypes |
+| Phase | Sub-stage | Impact'IA | Watershed | SCI for AI | ecoact-RAI | EcoLogits | CodeCarbon |
+|-------|-----------|:---------:|:---------:|:----------:|:----------:|:---------:|:----------:|
+| **Pre-training** | Data generation & storage | M | – | M | P | – | Meas |
+| | Data annotation | E | – | M | – | – | Meas |
+| | R&D / test training | M | B | M | – | – | Meas |
+| **Training** | Final training run | M | M | M | E | – | Meas |
+| | Retraining / continual learning | – | – | Gap | – | – | Meas |
+| **Pre-inference** | RAG embedding | M | P | M | E | P | Meas |
+| **Inference** | Prefill — input tokens | M | M | P | P | **M** | Meas |
+| | Decode — output tokens | M | M | M | M | M | Meas |
+| | Cached tokens | – | M | – | P | – | – |
+| | Host system (CPU, DRAM, NIC) | P | M | M | M | M | Meas |
+| | Idle / reserved capacity | E | M | B | E | E | – |
+| | App front & orchestration | M | P | M | M | – | Meas |
+| | Observability & monitoring | – | – | M | – | – | Meas |
+| | Storage, artifacts, caching | P | – | M | M | – | Meas |
+| | Safety / moderation / routing | – | B | M | – | – | Meas |
+| | In-DC network gear | M | P | B | – | – | – |
+| | Building / facility embodied | M | M | B | – | P | – |
+| | Data-centre overhead (PUE) | M | M | B | M | M | – |
+| | External network (WAN) | E | – | B | P | – | – |
+| **End-user** | Terminal / client-side | E | E | M | M | – | Meas |
+| **End-of-life** | Retirement / decommissioning | M | – | M | P | P | – |
 
-**Reading:** The only stage where all four frameworks meet is *decode — output tokens*. Everything upstream (training, data, embedding) and the application layer are EcoLogits gaps that Impact'IA has modeled, and CodeCarbon can measure for self-hosted deployments.
+**Reading.** *Decode — output tokens* remains the only stage every framework meets. SCI for AI specifies the widest boundary but supplies no methods for most of it. ecoact-responsible-ai is the only one reaching end-user and team hardware in a shipping product, and the only one to exclude training explicitly. EcoLogits' prefill cell is now **M** rather than **P** — see §3.1.
 
 ---
 
 ## 3. Formula-level diff on the shared inference stage
 
-### 3.1 Prefill / input-token energy (Gap #1 — highest reuse value)
+### 3.1 Prefill / input-token energy — implemented, with one defect fixed
 
-**EcoLogits `origin/main` (`ecologits/impacts/llm.py`, line 94–102):**
+**Impact'IA.** Workbook cell `Calcul!N191`:
+
+```
+= (XLOOKUP(model, Tableau1[Nom du modèle], Tableau1[Coefficient]) * $M$27
+   + 17.88 * '⚙️Données'!D36) / 1000
+```
+
+where `$M$27` is the total input token count and `'⚙️Données'!D36` is **"Nombre total de requêtes (par mois)"** — the request count. The intercept therefore scales with requests, which means that **per request it is a flat 17.88 ms, independent of model size or GPU count.**
+
+**The coefficient is linear, not a power law.** The guide prints `Coefficient_model = 0.062 × TTFT_median^0.44`, which does not reproduce its own calibration table. The workbook settles it: every one of the 30 model rows satisfies
+
+```
+Coefficient_model = 0.140909… × TTFT_median      [ms per input token]
+```
+
+and `0.062 ÷ 0.44 = 0.1409090909`. The published formula is a mis-parse of a typeset fraction — the `0.44` is Mistral-7B's median TTFT in seconds, a divisor, not an exponent.
+
+| Model | Median TTFT (s) | Guide coefficient | `0.1409 × TTFT` |
+|-------|-----------------|-------------------|-----------------|
+| GPT-5.1 | 1.11 | 0.16 | 0.1564 |
+| Mistral 7B | 0.44 | 0.062 | 0.0620 |
+| Claude Sonnet 4.5 | 1.63 | 0.23 | 0.2297 |
+| Gemini 3bc | 2.83 | 0.40 | 0.3988 |
+
+Sarathi-Serve (Agrawal et al. 2024, arXiv 2403.02310, Fig. 4) provides the physical justification for linear TTFT-in-tokens: prefill is compute-bound with linear operators dominating >80% of runtime. The **cross-model** scaling is Impact'IA's own empirical fit, and it uses a system-level observable (OpenRouter median TTFT, which includes queuing and network latency) as a proxy for compute efficiency.
+
+**EcoLogits implementation.** `feat/prefill-energy-dag` adds a `gpu_prefill_energy` DAG asset returning a `RangeValue` bounded by two independent derivations:
 
 ```python
-# Primary path (when OpenRouter TPS available):
-latency_per_token = 1 / tps
-latency_first_token = ttft or 0           # TTFT is a constant lookup from models.json
-gpu_latency = output_token_count * latency_per_token + latency_first_token
+path_a_low  = gpu_energy_per_token_value * PREFILL_EFFICIENCY_LOW  * input_token_count   # 0.15
+path_a_high = gpu_energy_per_token_value * PREFILL_EFFICIENCY_HIGH * input_token_count   # 0.25
+path_b      = gpu_energy_per_token_value * t_prefill_s / decode_latency_per_token
 ```
 
-TTFT is a **fixed constant** sourced from OpenRouter median latency; it is not a function of input token count. Energy therefore does not scale with the number of input tokens.
+Path A treats prefill as 15–25% as energy-intensive per token as decode; Path B assumes the GPU draws its decode-average power for the duration of prefill. `request_it_energy` becomes `server_energy + gpu_required_count * (gpu_energy + gpu_prefill_energy)`.
 
-**Impact'IA (pp. 39–40, Agrawal et al. 2024 – Sarathi-Serve OSDI):**
-
-```
-TTFT = Coefficient_model × #Token_entrée + 17.88    [ms]
-Coefficient_model = 0.062 × TTFT_median^0.44        [Impact'IA formula — see note below]
-Latence_inférence = #Token_sortie × Latence_token + (Coefficient_model × #Token_entrée + 17.88) / 1000
-```
-
-Where `Latence_token` is the same `f(P_active, B, γ)` as EcoLogits. The result: **energy now scales linearly with both output and input token counts**.
-
-Example calibration values from the guide:
-
-| Model | Median TTFT (s) | Coefficient_model (ms/token) |
-|-------|-----------------|------------------------------|
-| GPT-5.1 | 1.11 | 0.16 |
-| Mistral 7B | 0.44 | 0.062 |
-| Claude Sonnet 4.5 | 1.63 | 0.23 |
-| Gemini 3bc | 2.83 | 0.40 |
-
-> **Formula error in Impact'IA.** The formula `Coefficient_model = 0.062 × TTFT_median^0.44` does not reproduce the calibration table. Fitting the four data points above yields an exponent of ~1.0, not 0.44. The `0.44` in the exponent is the Mistral-7B TTFT value (seconds), which appears to have been transcribed as a power instead of a divisor. The correct formula implied by the table is:
-> ```
-> Coefficient_model = 0.062 × TTFT_median / 0.44  =  0.141 × TTFT_median
-> ```
-> This is a **linear proportionality**: a model with 2× higher median TTFT is attributed 2× higher prefill cost per input token. The scaling is directionally correct (larger/less-optimised models have higher TTFT) but uses a system-level observable (OpenRouter median TTFT, which includes queuing and network latency) as a proxy for pure compute efficiency.
-
-The Sarathi-Serve paper (Agrawal et al. 2024, 2403.02310) provides physical justification for the linear TTFT–token relationship: prefill is compute-bound with linear operators dominating (>80% of runtime, Figure 4), so prefill latency is approximately proportional to input token count. The paper does **not** provide the cross-model scaling formula; that is Impact'IA's own empirical fit.
-
-This correction has been applied in the EcoLogits implementation. The `generation_latency()` and `gpu_prefill_energy()` nodes use `Coefficient_model = 0.141 × TTFT_median` (linear), with `TTFT_median` sourced from the `deployment.ttft` field in `models.json`.
+> **Defect found and fixed (`b6ada3f`).** The branch computed the intercept as `PREFILL_INTERCEPT_BASE_MS * gpu_required_count` at both call sites, which inflated time-to-first-token up to 32× on a large MoE. The branch's own comment stated the contradiction in one line: `# fixed overhead per request (ms); scaled by gpu_required_count`. The shared expression is now extracted into `prefill_latency()`, the GPU scaling is removed, and `gpu_required_count` is dropped from both asset signatures.
 
 ### 3.2 In-DC network gear (Gap #2)
 
-EcoLogits has no network gear model. Impact'IA adds it for inference (pp. 41–42):
+EcoLogits has no network gear model. Impact'IA adds one for inference:
 
-**Energy:**
 ```
 E_réseau = N_GPU|server × (P_fw × Ratio_fw + P_rtr × Ratio_rtr + P_sw × Ratio_sw)
            × Latence / (3600 × N_GPU|server × Batch)
 ```
 
-| Component | Power | Ratio (availability/lifespan) | Hardware (ResilioDB) |
-|-----------|-------|-------------------------------|----------------------|
-| Firewall | 0.095 kW | 0.0358 | Fortinet FortiGate 100E |
-| Router | 0.09 kW | 0.286 | Juniper PTX10002-36QDD |
-| Switch | 0.09 kW | **1.468** (see §5.3) | Arista 7050TX3-48C8 |
+| Component | Power | Ratio | Embodied GWP | Hardware (ResilioDB) |
+|-----------|-------|-------|--------------|----------------------|
+| Firewall | 0.095 kW | 0.0358 | 1,073 kgCO₂eq | Fortinet FortiGate 100E |
+| Router | 0.09 kW | 0.286 | 2,440 kgCO₂eq | Juniper PTX10002-36QDD |
+| Switch | 0.09 kW | **1.468** | 1,634 kgCO₂eq | Arista 7050TX3-48C8 |
 
-**Embodied GWP (from ResilioDB, reported for reference):**
-
-| Component | GWP embodied | WU embodied |
-|-----------|-------------|-------------|
-| Firewall (FortiGate 100E) | 1,073 kgCO₂eq | 1,316 m³ eq |
-| Router (Juniper PTX10002) | 2,440 kgCO₂eq | 3,485 m³ eq |
-| Switch (Arista 7050TX3) | 1,634 kgCO₂eq | 2,203 m³ eq |
-
-The main blocker for adopting these in EcoLogits or BoaviztAPI is that **the hardware embodied values are locked in ResilioDB** with no open-source equivalent. BoaviztAPI would need new archetypes for these three device categories.
+The blocker for adoption is that the embodied values are ResilioDB-derived with no open equivalent. BoaviztAPI would need new archetypes for these three device categories. See §5.2 for the switch ratio problem, which the open release did not fix.
 
 ### 3.3 Building / facility embodied (Gap #3)
 
-**EcoLogits:** Only models the facility through PUE on the **energy** side (`request_energy = PUE × request_it_energy`). There is no embodied term for the data-center building and cooling infrastructure.
+EcoLogits models the facility only through PUE on the energy side; there is no embodied term for building and cooling infrastructure. Impact'IA adds:
 
-**Impact'IA (p.42):**
 ```
 I_batiment_emb = (E_GPU + E_server + E_réseau) × FE_batiment
-FE_batiment = 0.046 kgCO₂e/kWh    [based on "RCP Cloud"]
 ```
 
-This gives the manufactured/construction GWP of the facility proportional to the IT energy consumed. It is a small term (~4–5% of operational GWP for green-grid regions) but aligns with full-LCA scope. EcoLogits could add it as an optional constant multiplier on `request_it_energy` with an explicit `facility_embodied_factor` parameter defaulting to `None` (opt-in).
+**The factor changed at open-sourcing.** The guide prints 0.046 kgCO₂e/kWh in the glossary and 0.0408 in the RAG section, both sourced to "RCP Cloud" — not publicly retrievable. The workbook uses **0.01 kgCO₂e/kWh**, sourced to **Hubblo (RCP ADEME)**. That is 4.6× lower and independently checkable. The internal 0.046 / 0.0408 discrepancy is therefore moot, but anyone quoting the published guide is now 4.6× high on this term.
+
+### 3.4 Embodied hardware — four estimates of the same accelerator
+
+This is where the frameworks diverge most, and where the previous revision's headline recommendation was wrong.
+
+**Per H100 80GB accelerator:**
+
+| Source | kgCO₂e | Basis |
+|--------|--------|-------|
+| Boavizta | 575 | Live BoaviztAPI GPU component |
+| ResilioDB (Impact'IA) | 366.54 | Now readable in the open-sourced workbook |
+| ADEME (EcoLogits) | 273 | Lees-Perasso et al. Table 44, incl. distribution and EOL |
+| NVIDIA (derived, Watershed) | 164 | 1,312 kgCO₂e HGX baseboard ÷ 8, imec background data |
+
+A **3.5× spread for identical hardware**, driven by fab-emission background databases rather than by hardware or boundary differences. No framework in this comparison propagates the resulting uncertainty.
+
+**Per populated 8-GPU node:**
+
+| Framework | GPU × 8 | Server | Total |
+|-----------|---------|--------|-------|
+| EcoLogits | 273 × 8 = 2,184 | 5,700 | **7,884** |
+| Impact'IA (ResilioDB) | 366.54 × 8 = 2,932 | 3,952.3 | **6,885** |
+
+That is 0.87×. An earlier version of this analysis called EcoLogits' server term an outlier by 2.7–4.8×; the previous revision retracted that on the strength of Impact'IA's glossary figure of 7,670 (0.97×). The open-sourced factors narrow the agreement but do not overturn the retraction — **two independently-sourced LCAs land within 15% of each other, and both sit roughly 4× above Watershed's vendor-PCF-derived figure.** Watershed is the anchor that looks unusual, not EcoLogits.
+
+The actionable conclusion is not to change a constant. It is that the interval is real, large, and unpropagated — and EcoLogits already has `RangeValue`.
+
+### 3.5 SNCF's own measurement of the gap
+
+The open-source release includes *"Impact'IA vs Ecologits — Comparaison des périmètres modélisés"* (2026-09-10), comparing both tools over the 24 models common to each.
+
+| Quantity | Mean ratio (Impact'IA ÷ EcoLogits) | Range |
+|----------|-----------------------------------|-------|
+| Electricity | 2.5× | 1.4 – 5.1× |
+| Carbon | 2.4× | — |
+| Water | 32.3× | — |
+
+The electricity spread is not noise: **it tracks model size inversely**, because Impact'IA's fixed overheads (app front, in-DC network, building, request embedding) do not scale down with the model. Small models such as Gemini 2.5 flash lite (5.1×) and GPT-5 nano (4.9×) show the widest gap; frontier models such as Gemini 2.5 pro and GPT-5.2 pro sit at 1.4×.
+
+The water figure is a unit mismatch rather than a disagreement — litres against AWARE-weighted m³ eq (§4.2), plus embodied water that EcoLogits does not model at all (ResilioDB gives 101,500 L eq per GPU and 1,540,630 L eq per server).
+
+Two further figures from the same deck: the training share of total impact has a **median of 13% and a maximum of 63%**, and non-GPU infrastructure is roughly one third of inference (median 28%, max 42%).
+
+> **One claim in that deck does not hold.** Its scope table marks EcoLogits ✗ for non-GPU server components, while Impact'IA's own factor library cites "Ecologits v0.9" as the source for its 1.2 kW non-GPU server power. The deck imports the value from the tool it marks as lacking it. The building and app-front rows of that table are fair; this one is not.
 
 ---
 
@@ -139,200 +229,243 @@ This gives the manufactured/construction GWP of the facility proportional to the
 
 ### 4.1 Indicators present only in EcoLogits
 
-| Indicator | Unit | Why absent from Impact'IA |
-|-----------|------|--------------------------|
-| **ADPe** (Abiotic Depletion — elements) | kgSbeq | "Trop forte complexification" for users; limited eco-design levers |
-| **PE** (Primary Energy) | MJ | Same justification |
+| Indicator | Unit | Why absent elsewhere |
+|-----------|------|---------------------|
+| **ADPe** (abiotic depletion, elements) | kgSbeq | Impact'IA: "trop forte complexification"; limited eco-design levers |
+| **PE** (primary energy) | MJ | Same justification |
 
-EcoLogits v0.11.0 carries `ADPe` and `PE` because its LCA framing targets comprehensive ISO 14040/44 reporting including mineral/metal resource depletion (relevant for GPU and server manufacturing) and primary energy.
+ecoact-responsible-ai reports both, because it inherits them from EcoLogits.
 
-### 4.2 Water — two incompatible approaches
+### 4.2 Water — two incompatible indicators
 
 | | EcoLogits WCF | Impact'IA WU |
 |--|--------------|-------------|
-| **Name** | Water Consumption Footprint | Water Usage (utilisation d'eau) |
 | **Unit** | Litres | m³ eq (AWARE-weighted) |
-| **Standard** | Li et al. (operational WUE) | ISO 14046 via AWARE database |
-| **Formula** | `E_IT × (WUE_onsite + PUE × WUE_offsite)` | `E_IT × WU_model × A_ware` where `A_ware = 1.4` |
-| **What it captures** | Volumetric water consumed by cooling (on-site) + off-site electricity generation | Scarcity-weighted water use (potential impact on freshwater availability) |
-| **Embodied** | Not modeled | Not modeled (same exclusion) |
+| **Standard** | Li et al. (operational WUE) | ISO 14046 via AWARE |
+| **Formula** | `E_IT × (WUE_onsite + PUE × WUE_offsite)` | `E_IT × WU_model × A_ware`, `A_ware = 1.4` |
+| **Captures** | Volume consumed by cooling and off-site generation | Scarcity-weighted impact potential |
+| **Embodied** | Not modelled | Modelled (ResilioDB) |
 
-These are **different indicators** under ISO 14044, not different units of the same quantity. WCF measures volume consumed; WU measures scarcity-adjusted impact potential. A conversion factor does not exist — they answer different questions.
+These are **different indicators under ISO 14044**, not different units of one quantity. No conversion factor exists. EcoLogits could derive `WU_m3 = WCF_litres / 1000 × A_ware` without new data collection, but the embodied component would still be missing — which is most of the 32.3× gap in §3.5.
 
-The `WU_model` parameter in Impact'IA comes from the same per-provider datacenter WUE lookup that EcoLogits uses (`ecologits/tracers/utils.py`, `datacenter_wue`). The practical difference is the AWARE multiplier (1.4 in Impact'IA, which they source from the AWARE database as a world average). EcoLogits could add `WU_aware = WCF_litres / 1000 × A_ware` as a derived indicator without any new data collection.
+### 4.3 Location-based vs market-based
 
-### 4.3 Summary alignment table
+A direct, unreconciled conflict between two 2025–26 standards. ISO/IEC 21031:2024 Clause 12 **forbids** market-based measures; ITU-T L.1801 clause 8.1.3.2 NOTE 4 **prefers** them; Watershed and GHG Protocol Scope 2 require dual reporting. EcoLogits and ecoact-responsible-ai are both location-based only.
 
-| Indicator | EcoLogits v0.11 | Impact'IA | Alignment |
-|-----------|-----------------|-----------|-----------|
-| Energy (kWh) | Yes | Yes | Full |
-| GWP (kgCO₂eq) | Yes | Yes | Full — same FE_monde value |
-| ADPe (kgSbeq) | Yes | No | EcoLogits-only |
-| PE (MJ) | Yes | No | EcoLogits-only |
-| WCF — volumetric (L) | Yes | No | EcoLogits-only |
-| WU — AWARE-weighted (m³ eq) | No | Yes | Impact'IA-only (derivable) |
+The implication is that the basis must be an explicit, labelled parameter — never a silent default, and never replacing location-based.
 
----
+### 4.4 Functional units
 
-## 5. Critical review of Impact'IA assumptions
+| Framework | Functional unit |
+|-----------|----------------|
+| EcoLogits | Per request |
+| Watershed | kgCO₂e per MTok |
+| SCI for AI | Intensity per functional unit (two scores) |
+| ecoact-responsible-ai | Project-month, plus `sci_per_token` |
+| Impact'IA | Project-year |
+| L.1801 | Per functional unit, byte-based examples |
 
-### 5.1 Internal numeric inconsistencies
+Three of these want per-token intensity and EcoLogits reports per request. ecoact-responsible-ai already hand-rolls the conversion, which is evidence the helper belongs upstream.
 
-**`P_HDD` — factor-10 discrepancy:**
+### 4.5 Spend-based estimation
 
-- Formula (p.21): `P_HDD = 0,0095 kW` (9.5 mW — implausibly low for any spinning HDD)
-- Glossary (p.48): `P_HDD = 0,095 kW` (95 W — also implausibly high; a Seagate Exos 30TB idles at 5–9 W)
-- The likely correct value is 0.0095 kW = **9.5 W** (matching a real Seagate Exos idle), and the glossary has a typo adding one zero. This implies a **10× inflation** of modeled storage energy if the glossary value is used in the calculator rather than the formula value. Verification against the Excel workbook is required before adoption.
+Watershed's Spend Tier applies a sector emission factor to procurement spend and, by its own framing, exists to be replaced by better data. Independent checks put it at 2.5–3.6× overestimation.
 
-**`FE_batiment` — two values in the same document:**
-
-- RAG section (p.31): `FE_batiment = 0,0408 kgCO₂e/kWh`  
-- Glossary (p.49): `FE_batiment = 0,046 kgCO₂e/kWh`  
-- A 12.7% difference with no note explaining which is current. Source cited is "RCP Cloud" — not a publicly retrievable reference.
-
-### 5.2 `Ratio_switch = 1.468` — mislabelled
-
-The variable is described as a *"taux de disponibilité effective … sur sa durée de vie"* (availability ratio over lifetime). Values for firewall (0.036) and router (0.286) are plausibly <1. A switch ratio of **1.468 is impossible** as a utilization fraction. This is almost certainly a **redundancy count** (e.g., 1.47 switches shared per server connection) rather than an availability ratio — but the label and formula structure treat it as the latter, inflating switch energy in the formula.
-
-### 5.3 R&D multiplier chosen below its own cited range
-
-The guide selects `R&D_factor = 4` (p.23), described as a "valeur conservatrice, située dans la fourchette médiane." The literature table it provides:
-
-| Source | R&D factor | 90% CI |
-|--------|-----------|--------|
-| OpenAI 2024 | 9 | 2.5 – 19 |
-| MiniMax 2025 | 4.42 | 1 – 9 |
-| Z.ai 2024–2025 | 8.13 | 3 – 19 |
-
-The chosen value of 4 is **below all three central estimates** and below the lower bound of Z.ai. The description "médiane" is inconsistent with the data shown. Using 4 understates pre-training impact by approximately 2×–2.25× relative to the central estimates.
-
-### 5.4 FLOPS training formula — extreme sensitivity to time coefficient
-
-The training FLOPS formula (p.25):
-
-```
-FLOPS_ent = 10^(0.0006 × Durée_modèle + 17.1510) × Paramètres_total^0.5410
-```
-
-The authors note the coefficient `0.0006` could equally be `0.017` (for models following frontier compute scaling). Over the 2020–2026 horizon (`Durée_modèle = 2190 days`):
-
-| Coefficient | Exponent contribution | Effect on FLOPS |
-|------------|----------------------|----------------|
-| 0.0006 | 0.0006 × 2190 = 1.314 | 10^(18.46) ≈ 2.9 × 10¹⁸ |
-| 0.017 | 0.017 × 2190 = 37.23 | 10^(54.38) ≈ 2.4 × 10⁵⁴ |
-
-This is a **difference of 36 orders of magnitude**, not a sensitivity range — the two coefficients describe fundamentally different physical models. Without a validated fit to empirical data (e.g., Epoch AI's ML training compute dataset), neither value can be used with any confidence for models at the frontier. The document does not include residuals, R², or cross-validation against known training runs.
-
-### 5.5 `ε_total` — compounded uncertainty
-
-```
-ε_total = ε_GPU_utilization × ε_memory_limit × (1/PUE) × ε_GPU_shared
-         = 0.5 × 0.5 × (1/1.2) × 0.7
-         = 0.15
-```
-
-Each factor is an independent point estimate with no stated confidence interval. The product has at minimum 4× compounded uncertainty. With reasonable ±50% on each factor, `ε_total` could plausibly range from 0.04 to 0.50 — a 12× range that maps directly onto the `#Token_model` estimation (the denominator in training allocation), and thereby onto the training impact per token.
-
-### 5.6 RAG latency constant — dimensional problem
-
-```
-Latence_RAG = 0.022 × (P/8×10⁹) × [#Token_RAG × Batch] + 97.394   [seconds]
-```
-
-The additive constant `97.394 s` originates from benchmarking Qwen3-8B at batch size 64. Applied to an annual aggregate `#Token_RAG`, it adds a fixed `97 s` to the **total annual latency** regardless of query count — dimensionally inconsistent. For a project with 10M RAG tokens/year, this constant is ~1% of the latency term; at 100K tokens/year, it dominates. The constant should either be per-request (and the formula summed over requests) or excluded from the annual aggregate formulation.
-
-### 5.7 Marginal vs. average — the fundamental unresolved question
-
-The guide's annex (p.46) explains a **factor-10 gap** between Impact'IA results and Mistral AI's published figures for the same models:
-
-> *"L'approche d'Ecologits (reprise dans Impact'IA) repose sur l'approche de l'impact marginal : si aucune requête n'est exécutée alors aucun calcul n'a lieu et aucun impact n'est généré."*
-
-Mistral AI uses a **bottom-up average** that includes idle consumption of the GPU cluster. The guide attributes half the gap to hardware vintage (2024 data vs. 2026 data) and half to the marginal framing, but provides no resolution. This is the most consequential methodological decision for any project-level tool: a factor-10 difference in absolute GWP reporting means results are not comparable between Impact'IA (marginal) and any provider self-reporting (average), even for the same model and same usage volume.
+ecoact-responsible-ai solves the same problem better: it inverts provider API list pricing into a token count, then runs the ordinary activity-based path. The input is spend; the output is physically modelled. That is the design the Spend Tier should have had, and it is an argument against EcoLogits ever shipping a sector-factor fallback.
 
 ---
 
-## 6. What EcoLogits has that Impact'IA lacks
+## 5. Verified corrections
 
-| Capability | EcoLogits v0.11 | Impact'IA |
-|-----------|-----------------|-----------|
-| Open source code (tested, versioned) | Yes (MIT, GitHub) | No (methodology only; Excel closed) |
-| Runtime SDK instrumentation | 7 providers (OpenAI, Anthropic, Mistral, Cohere, Google, HuggingFace, LiteLLM) | None |
-| Model repository | 344 LLM models + 17 video models | 33 models, 4 providers |
-| MoE range propagation (RangeValue) | Yes (min/max interval for unknown active params) | No (point estimates only) |
-| Per-country electricity mixes | Yes (Our World in Data, all countries) | World average + provider-specific |
-| Video / image generation | Yes (v0.11, 8 providers) | Out of scope (explicitly deferred) |
-| ADPe + PE indicators | Yes | No |
-| OpenTelemetry export | Yes | No |
-| Interval arithmetic on uncertain models | Yes | No |
+Findings from five source-verification passes, one adversarial fact-check, and one pass against the Impact'IA workbook. Grouped by owner, including this document's own errors.
+
+### 5.1 Against Impact'IA
+
+| Claim | Finding |
+|-------|---------|
+| `P_HDD` = 0.0095 vs 0.095 kW | **Resolved: 0.0095 kW.** `Bibliothèque_FE` row 10, Seagate Exos 30 TB via Kitguru. The formula value was right; the glossary had the typo, as predicted. Item closed. |
+| `FE_batiment` = 0.046 from "RCP Cloud" | **Superseded: 0.01 kgCO₂e/kWh**, Hubblo (RCP ADEME). 4.6× lower and publicly retrievable. |
+| `Coefficient_model = 0.062 × TTFT^0.44` | **Wrong in the guide.** The workbook is exactly linear at `0.140909 × TTFT` across all 30 models. |
+| Scope table marks EcoLogits ✗ for non-GPU server | **Contradicted by their own factor library**, which cites Ecologits v0.9 as the source for that value. |
+| `Ratio_usage_switches` = 1.468 | **Still present** (`Bibliothèque_FE` row 34, ADEME-ARCEP) and still labelled a percentage in `Calcul!L203`. A utilisation fraction above 1 is impossible; this is almost certainly a redundancy count. Unchanged at open-sourcing, so the critique stands. |
+| R&D multiplier = 4, "valeur médiane" | **Confirmed in the implementation** (`Calcul!N81/N83/N86` = `N$90*4`). The cited literature gives 9 (OpenAI), 4.42 (MiniMax) and 8.13 (Z.ai), so 4 is below all three central estimates. The critique now stands against the code, not just the prose. |
+| `ε_total` decomposition | **Confirmed.** `Calcul!N115` applies `0.5 × 0.5 × (1/PUE) × 0.7 ≈ 0.157`. Four point estimates, no interval, unchanged. Column N inconsistently uses `(0.85 × 0.85)` in places. |
+| FLOPS time coefficient 0.0006 vs 0.017 | `Calcul!N92` = `10^(0.0006 × Durée + 17.151) × (P_total × 10⁹)^0.541`. Only 0.0006 is implemented; 0.017 is never used. The 36-order-of-magnitude sensitivity is a documentation hazard, not a live defect. |
+| Marginal vs Mistral's average, "omits grid mix" | **Retracted.** The guide anticipates the objection explicitly — it says the Mistral figure is "closer to an average impact, although presented as marginal" — and it does name emission factors and LCA databases as a cause. |
+
+### 5.2 Against Watershed
+
+| Claim | Finding |
+|-------|---------|
+| Llama 3.3 70B at 11,390 tCO₂e / 7.0M GPU-hours | Meta's card publishes three incompatible figures: 11,390 t at 39.3M GPU-hours (the 3.1 family aggregate), 12.9 t at 7.0M (current GitHub table), and 2,040 t at 7.0M (NVIDIA and Hugging Face mirrors). Only 2,040 reproduces arithmetically. Watershed anchored its 10,000 t assumption — and the 32–56% training share — on the largest of the three. |
+| 3:1 decode-to-prefill ratio "per Splitwise" | Not in the paper. Splitwise analyses provisioned power for capacity planning, and its Insight VI is that decode uses the GPU power budget *less* efficiently than prefill. Also 0.96÷0.32 and 2.1÷0.70 are both exactly 3.0, so `EI_in` and `EI_out` are one asserted number, not two measurements. |
+| Hosts, racks, networking and DC construction add 25–40% "per OCP methodology" | The OCP Embodied Carbon Disclosure Base Specification v1 contains no percentages — it is a cradle-to-gate disclosure taxonomy with no default values. The uplift is also never applied: 164 ÷ 9,600 = 0.01708, exactly the headline `E_emb`. |
+| Reasoning worst case 113× baseline | Hugging Face publishes 150–700×, max ~697%. 113× traces to Jin et al. on reasoning-token expansion. Understates by ~6×. |
+| 10¹⁴ lifetime tokens as amortisation denominator | One to two orders too low. OpenAI's API alone does 8.6 × 10¹² tokens/day; Google reports ~10¹⁴/day. Defensible central estimate is 10¹⁵–10¹⁶. Combined with the Llama error, training is a **small** term for widely deployed models. |
+| Elsworth reports 40–60% utilisation; Luccioni supports 0.70/2.1 Wh per 1k tokens | No utilisation figure appears in Elsworth. Luccioni measures per *inference* (0.047 kWh/1,000) and reports no output lengths, so the per-token defaults need an unstated ~22-tokens-per-inference assumption. |
+| PACT Pathfinder v2 requires refresh within two quarters; Scope 3 revision proposes an AI Cat. 1 spec | PACT v2 is withdrawn (v3, April 2025) and its validity period is three years. No software/cloud/AI Category 1 specification appears in the Scope 3 revision's Phase 1 update. |
+
+### 5.3 Against EcoLogits
+
+| Claim | Finding |
+|-------|---------|
+| `feat/prefill-energy-dag` ports Impact'IA correctly | The coefficient was right; the intercept was scaled by `gpu_required_count`. **Fixed in `b6ada3f`** — see §3.1. |
+| `SERVER_EMBODIED_IMPACT_GWP = 5700` reproduces from the documented curl | It no longer does. BoaviztAPI began modelling GPUs inside p5 instances and now returns 10,334, so anyone following the docs today double-counts accelerators. The constant is still correct as the non-GPU subtotal; the documentation is not. |
+| 3-year hardware lifespan "per Ostrouchov et al. (2020)" | Ostrouchov is a survival analysis over Titan's *six-year* productive period, proposes no service life, and its data are used publicly to argue for six years or more. Impact'IA imports the same 3-year figure *from EcoLogits*, so this is one assumption counted twice across two frameworks, not two independent agreements. |
+| Nov 2025 blog names NVIDIA's PCF as the GPU source | Superseded in March 2026. |
+
+### 5.4 Against ecoact-responsible-ai
+
+| Claim | Finding |
+|-------|---------|
+| "Team habits" covers commute, office energy and meals | Documented in MkDocs and the README, absent from the orchestrator. Only team devices are computed: the `transport_emissions` table is never seeded, office energy factors are seeded but reused only as storage carbon intensity, and the meal constants are unreferenced. The published methodology overstates implemented scope. |
+
+### 5.5 Against this document and common usage
+
+| Claim | Finding |
+|-------|---------|
+| SCI for AI forbids market-based in its own text, ratified 17 Dec 2025 | The Exclusions clause exists only on the `dev` branch. The prohibition is real and normative but comes from ISO/IEC 21031:2024 Clause 12. The ratification claim is unverified — the repo's own status files say pre-draft. `main` also gives `SCI = C / R`. |
+| L.1801 mandates separate training/inference in Appendix III; units are per image and per second of video | The mandate is normative clause 8.1.6; all L.1801 appendices are informative. Units are byte-based examples; per-image and per-second are SCI for AI's units, conflated. Only climate change is a mandatory impact category. |
+| Google reduced per-prompt energy 47-fold year-over-year | 47× is Scope 2 **market-based** emissions. Energy fell 33×; total emissions 44×. Quoting 47× as efficiency overstates the measured improvement by ~40%, and it is the figure most flattered by procurement. |
+| Patterson's 88× shows infrastructure efficiency; Strubell showed a huge training run | The 88× is dominated by a compute-estimation error — Strubell assumed a NAS trained full-size models when it used small proxy tasks. Strubell's famous 626,155 lb is the NAS; the actual Transformer (big) run in the same table is 192 lb, ~3,260× smaller. |
 
 ---
 
-## 7. Integration roadmap
+## 6. What checked out
 
-Prioritized allocation of each gap to the most appropriate project, anchored on ITU-T L.1801's requirement to inventory training and inference **separately** per functional unit.
+Verification is only useful if it can also confirm.
 
-### 7.1 Into EcoLogits (ranked by reuse value vs. implementation cost)
+| Verified | Detail |
+|----------|--------|
+| `GPU_EMBODIED_IMPACT_GWP = 273` | Exactly ADEME Table 44 for an H100 SXM: 235 manufacturing + 35.4 distribution + 2.5 EOL. Caveat: parametric-model output, with no H100 among the eight cards disassembled. |
+| `SERVER_EMBODIED_IMPACT_GWP = 5700` | Reproduces as the non-GPU subtotal: live BoaviztAPI returns ~10,300 for the instance, minus 4,601 for the 8 GPUs. |
+| GPU energy regression | α, β, γ verified in source. ML.ENERGY is arXiv 2505.06371, vLLM on H100, with batch swept as a primary variable. Oviedo (Joule 2026) validates against it within ~25%. |
+| Model repository counts | `models.json` has exactly 344 entries, `video_models.json` exactly 17, unchanged on `main` at v0.11.1. The 17 span 8 providers, only 2 of which have tracers. |
+| Watershed Activity Tier defaults | `EI_in`/`EI_out` 0.32/0.70 and 0.96/2.1, PUE 1.10/1.56, `E_emb` 0.017/0.025, `E_train` 0.1/0.5 all verified exact against Table 2. |
+| Watershed FinCo case arithmetic | 13.4 / 9.1 / 5.4 & 3.7 / 4.5 & 3.2 tCO₂e all reproduce, plus the $100k and 13,200/4,400 MTok inputs. |
+| Watershed cites neither EcoLogits nor L.1801 | Zero hits for EcoLogits, Boavizta, GenAI Impact, ITU, L.1801 or ETSI across the full 43-page text. |
+| Impact'IA operational energy vs Watershed | Watershed's 0.96 Wh/1k output tokens sits between EcoLogits' dense-70B (0.548) and MoE 37B/671B (3.316) cases. Operational energy agrees well across frameworks; embodied is where divergence lives. |
 
-| Priority | Gap | Implementation sketch |
-|----------|-----|-----------------------|
-| **1 — High** | Input-token prefill energy | Full DAG restructure (implemented): (1) extract `decode_latency_per_token` and `gpu_energy_per_token_value` as shared helper nodes; (2) update `generation_latency()` to compute `prefill_latency = (coefficient_model × input_token_count + 17.88 × gpu_required_count) / 1000`; (3) add `gpu_prefill_energy()` node returning a `RangeValue` via Path A (efficiency-ratio 0.15–0.25×) and Path B (time-based, implicit GPU power); (4) add `gpu_prefill_energy` into `request_it_energy`; (5) add `input_token_count` to `llm_impacts()` and all 7 tracer files. Applies the corrected linear formula `coefficient_model = 0.141 × deployment.ttft` (the Impact'IA `^0.44` exponent is a transcription error). GPU prefill energy is ~4.7× the server overhead that the original single-node patch would have fixed. |
-| **2 — Medium** | RAG / embedding task type | Add `compute_embedding_impacts(model, input_token_count)` alongside `compute_llm_impacts()`, using Impact'IA's latency formula. Adds a new entry point without breaking existing API. Requires model parameter data for embedding models (Qwen3-8B, text-embedding-3-large). |
-| **3 — Low** | In-DC network overhead | Add optional `network_overhead_factor` (e.g. 0.02–0.05) as a multiplicative term on `request_it_energy`, or a structured `InfrastructureConfig` object. Blocked on open embodied data for network gear (see §7.2). |
-| **4 — Low** | Building embodied | Add optional `facility_embodied_factor` (kgCO₂e per kWh of IT energy, default `None`). A single constant per data-center tier. |
-| **5 — Research** | Training amortization | Add opt-in `TrainingConfig(flops_ent, tokens_model, location)` that amortizes training GWP per output token. Use EpochAI data for FLOPS estimation; avoid Impact'IA's formula until the sensitivity issue (§5.4) is resolved. Aligns with ITU-T L.1801's separate training inventory requirement. |
-| **6 — Derived** | WU (AWARE-weighted) | Derive from existing `WCF`: `WU_m3 = WCF_litres / 1000 × A_ware`. Adds a 6th indicator without new data. |
+---
 
-### 7.2 Into BoaviztAPI
+## 7. Three structural conflicts no framework can settle
+
+These are not errors. They are legitimate disagreements between documents built for different purposes, and they determine what an implementation should **expose as a parameter** rather than bake in.
+
+| Axis | Positions taken | Implication |
+|------|----------------|-------------|
+| **Training emissions** | Amortise into per-token (Impact'IA) · separate per-token line item (Watershed) · keep out of the consumer's score (SCI for AI) · exclude and say so (ecoact-RAI) · production-stage LCA with continual learning reported separately (L.1801) | Keep training separable and separately labelled. Never fold it into an operational per-token figure. |
+| **Electricity basis** | Forbidden (ISO/IEC 21031 + SCI for AI) · required as dual reporting (Watershed, GHG Protocol) · *preferred* (L.1801 8.1.3.2 NOTE 4) · location-only in both implementations | Explicit labelled parameter. Location-based stays the default and is never replaced. A direct, unreconciled conflict between two 2025–26 standards. |
+| **Attribution framing** | Marginal (Impact'IA, EcoLogits, ecoact-RAI) · average including idle and reserved capacity (Watershed, Google) | Expose the framing rather than switching. Elsworth's measured component split caps the difference at ~1.72×, not the factor of 10 often claimed. |
+
+---
+
+## 8. What EcoLogits has that the others lack
+
+| Capability | EcoLogits v0.11.1 | Others |
+|-----------|-------------------|--------|
+| Open, tested, versioned implementation | Yes (MIT) | Impact'IA: workbook only. Watershed and SCI: none. ecoact-RAI: yes, but built on EcoLogits |
+| Runtime SDK instrumentation | 7 providers | None |
+| Model repository | 344 LLM + 17 video | Impact'IA: 33 models, 4 providers |
+| Interval arithmetic (`RangeValue`) | Yes | None — all point estimates |
+| Per-country electricity mixes | Yes (Our World in Data) | Impact'IA: world average + per-provider |
+| Image / video generation | Yes | Impact'IA: explicitly deferred |
+| ADPe + PE indicators | Yes | Only via ecoact-RAI, inherited |
+| OpenTelemetry export | Yes | None |
+
+---
+
+## 9. Integration roadmap
+
+Reordered after the workbook pass. A merge-blocking bug on an in-flight branch outranks everything except free documentation fixes, and two new items come from watching how a real consumer works around gaps in the library.
+
+| Priority | Gap | Raised by | Implementation sketch |
+|----------|-----|-----------|----------------------|
+| **0 — Free** | Three stale documentation items | Verification | The curl that now double-counts GPUs; the blog naming the superseded GPU source; the Mistral comparison stale by 3.6×. All quotable, all currently wrong. |
+| **1 — Bug** | ~~Prefill intercept scaled by GPU count~~ | Impact'IA workbook | **Done (`b6ada3f`).** Dropped `× gpu_required_count`, extracted `prefill_latency()`. |
+| **2 — High** | Propagate embodied uncertainty as a `RangeValue` | Verification | 3.5× spread across NVIDIA 164 / ADEME 273 / ResilioDB 366.5 / Boavizta 575 for the same H100. No framework propagates it; EcoLogits already has the machinery. |
+| **3 — Review** | Input-token prefill energy | Impact'IA + Watershed | `feat/prefill-energy-dag` is now correct. The remaining work is review and merge. |
+| **4 — Medium** | Machine-readable boundary declaration | L.1801 + SCI for AI | Stages in/out, functional unit, electricity basis, embodied source. L.1801 clause 8.1.6 requires it; EcoLogits has all the inputs. Buys conformance with two standards at once. |
+| **5 — Medium** | Additive market-based GWP | Watershed + L.1801 | Optional, never default, never replacing location-based, labelled so an SCI consumer discards it and an L.1801 practitioner prefers it. Would also unblock ecoact-RAI. |
+| **6 — Medium** | kgCO₂e/MTok normalisation helper | Watershed + SCI for AI | Both use per-token intensity; EcoLogits reports per request. ecoact-RAI already hand-rolls this as `sci_per_token`. |
+| **7 — Medium** | First-class cached-token handling | ecoact-RAI + Watershed | ecoact applies a 1/6 weight on one path and 0 on another for want of a library primitive. Folds into `feat/KV-cache-impacts`, currently 109 commits behind `main`. |
+| **8 — Medium** | Selectable marginal vs average basis | Watershed | Optional `capacity_factor`, default `None` = current marginal behaviour. |
+| **9 — Research** | Training as a separate line item | All five | `RangeValue` denominator 10¹⁴–10¹⁶. Urgency downgraded: correcting Watershed's inputs makes this a small term for widely deployed models, and SNCF measures a 13% median share. |
+| **Rejected** | Spend Tier fallback | Watershed | Overestimates 2.5–3.6×. If a spend path is ever wanted, ecoact's pricing-inversion design is the right one — but it belongs in an inventory tool, not the library. |
+
+### 9.1 Into BoaviztAPI
 
 | Gap | What is needed |
 |-----|---------------|
-| Network equipment archetypes | New `/v1/component/network` endpoint covering firewall, router, and switch categories. BoaviztAPI already models CPUs, GPUs, and storage with similar structure. Impact'IA uses ResilioDB for three specific devices (FortiGate 100E, Juniper PTX10002, Arista 7050TX3). Open alternatives exist (e.g., ICTFootprint, Ecoinfo databases). This is the most tractable gap — it unblocks the in-DC network term for EcoLogits **and** BoaviztAPI users. |
-| Storage-array archetype | A rack-level HDD archetype (multiple HDDs in a storage server) complementing the existing per-disk component endpoint. |
+| Network equipment archetypes | A `/v1/component/network` endpoint covering firewall, router and switch. The most tractable gap — it unblocks the in-DC network term for EcoLogits *and* BoaviztAPI users. Open alternatives to ResilioDB exist (ICTFootprint, Ecoinfo). |
+| Storage-array archetype | A rack-level HDD archetype complementing the existing per-disk component endpoint. |
+| DRAM factor | Flagged for upstream review during embodied cross-validation. |
 
-### 7.3 Into CodeCarbon / BoAmps
+### 9.2 Into CodeCarbon / BoAmps
 
 | Gap | What is needed |
 |-----|---------------|
-| Ground-truth validation of top-down estimates | Use CodeCarbon to measure the self-hosted layers Impact'IA models from first principles: local embedding runs, 4 vCPU front-end nodes, local fine-tuning. Export via BoAmps `taskStage: inference` + `algorithmType: llm`. This creates a feedback loop between measured ground truth and top-down estimates. |
-| LLM token metadata in BoAmps | Extend the BoAmps `measure_schema` with optional `input_token_count` and `output_token_count` fields so token-normalized comparisons are possible across reports. |
+| Ground-truth validation | Use CodeCarbon to measure the self-hosted layers Impact'IA models from first principles: local embedding runs, front-end nodes, local fine-tuning. Export via BoAmps `taskStage: inference`. |
+| Token metadata in BoAmps | Extend `measure_schema` with optional `input_token_count` and `output_token_count` so token-normalised comparisons are possible across reports. |
 
-### 7.4 Shared ITU-T L.1801 alignment
-
-L.1801 is the natural common spine because it:
-1. **Mandates** separate training/inference energy inventory (Appendix III)
-2. **Defines** functional units per AI type (per generated token for text LLMs, per image for generative image models, per second of video for video models) — exactly the units EcoLogits uses
-3. **Requires** disclosure of system boundaries and excluded stages — both Impact'IA and EcoLogits already produce this, but in incompatible formats
-
-A minimal alignment would be a shared **L.1801 compliance statement template** that each framework could populate: scope included, scope excluded with GWP estimates of excluded stages (Impact'IA's macro-estimation table is already a good implementation of this), functional unit, electricity mix source, and embodied data source.
-
-### 7.5 Explicitly leave out of EcoLogits
+### 9.3 Explicitly leave out of EcoLogits
 
 | Stage | Justification |
 |-------|---------------|
-| End-user terminal | Both Impact'IA and EcoLogits independently excluded this (10% share, not in the AI project's control). BoaviztAPI has terminal archetypes for users who need it. |
-| External network (WAN) | 4% share; outside project scope in both methodologies; impact factor is well-known (Resilio, ADEME/ARCEP/ARCOM report). |
-| Data annotation labor | <0.1% share (Impact'IA), not hardware-related. |
+| End-user terminal | Impact'IA, Watershed and EcoLogits independently excluded it. SCI for AI reverses this, and ecoact-RAI models it at the inventory layer — which is the right place. |
+| External network (WAN) | ~4% share, outside project scope in most methodologies, and ecoact-RAI already covers it where needed. |
+| Data annotation labour | <0.1% share, not hardware-related. |
 
 ---
 
-## 8. References
+## 10. Positioning: five layers, not five competitors
+
+| Framework | Question it answers | Granularity | Standing |
+|-----------|--------------------|-------------|----------|
+| **Impact'IA** | Footprint of this AI project, end to end? | Project-year | Widest modelled coverage of the sources. Now public under CC-BY-NC-SA. Held back by ResilioDB factors that cannot be independently checked, and by inconsistencies the open release did not fix. |
+| **EcoLogits** | Footprint of this request? | Per request | **The engine.** The only general-purpose implementation. Inference-only; image and audio on unmerged branches; embodied uncertainty not propagated. |
+| **Watershed** | What goes in this company's Scope 3 inventory? | Reporting-entity-year | Boundary discipline, tiering, and the only concrete provider-disclosure schema. No implementation, two global constants, several unsupported citations. |
+| **SCI for AI** | What makes a reported score conformant? | Intensity per functional unit | The only source with `shall`/`should`/`may`. Widest specified boundary. Ratified text thinner than the `dev` branch usually quoted; drops the stage where retraining lives. |
+| **ecoact-responsible-ai** | What did this organisation's AI actually cost, this month? | Project-month | A production instance of the corporate-inventory layer, orchestrating EcoLogits and BoaviztAPI. Location-based only; training excluded; several documented modules unimplemented. |
+
+**The most actionable finding remains a positioning problem, not an engineering one.** Watershed's Activity Tier needs per-model energy intensities it cannot supply. Impact'IA needs a per-request engine and imports EcoLogits' constants to get one. An SCI Consumer score needs something to compute O and M per token. EcoLogits does all of this and appears in the G7 catalogue of 13 initiatives — and is cited nowhere in the Watershed paper.
+
+The previous revision argued that no one had built the corporate-inventory layer on top of EcoLogits. ecoact-responsible-ai **is** that layer, already in production, and it confirms the thesis rather than refuting it: the layer is buildable, it is being built, and the engine underneath it is EcoLogits.
+
+---
+
+## 11. References
 
 | Reference | Used by |
 |-----------|---------|
-| Agrawal et al., 2024 — Sarathi-Serve (OSDI) | Impact'IA prefill latency formula |
+| Agrawal et al., 2024 — Sarathi-Serve, arXiv 2403.02310 (OSDI) | Impact'IA prefill latency; EcoLogits `feat/prefill-energy-dag` |
+| Aslan et al. — storage energy intensity | ecoact-responsible-ai storage model |
 | Aubakirova et al., 2025 — State of AI (OpenRouter) | Impact'IA training token estimates |
-| Ciancone et al., 2025 — ChunkNorris | Impact'IA RAG embedding baseline |
+| Bistline et al., 2026 — *Estimating GHG Emissions from AI Use* (Watershed) | Watershed framework |
 | d'Orgeval et al., 2026 — LCA of GenAI data centers | Impact'IA training FLOPS approach |
-| Epoch AI, 2025 — Most of OpenAI's 2024 compute went to experiments | Impact'IA R&D multiplier |
-| Hoffmann et al., 2022 — Chinchilla scaling laws (DeepMind) | Impact'IA training data estimation (Approach 2, rejected) |
-| ITU-T L.1801, Feb 2026 — Guidelines for Assessing Environmental Impact of AI | Unification spine |
-| Kaplan et al., 2020 — Scaling Laws for Neural Language Models | Impact'IA token-to-FLOPS relationship |
-| Li et al. — WUE water model | EcoLogits WCF formula |
-| Lees-Perasso et al., 2026 — GPU embodied impacts | EcoLogits GPU_EMBODIED_IMPACT_GWP = 273 kgCO₂eq |
-| ML Energy Leaderboard | EcoLogits GPU energy regression (α, β, γ) |
-| Mistral AI, 2025 — Our contribution to a global environmental standard for AI | Impact'IA training calibration |
-| ResilioDB (Resilio) | Impact'IA all hardware embodied values |
+| Elsworth et al. — Gemini per-prompt measurement | Idle-capacity and attribution framing |
+| Epoch AI, 2025 — OpenAI 2024 compute allocation | Impact'IA R&D multiplier |
+| GHG Protocol — Scope 2 dual reporting; Scope 3 revision Phase 1 | Electricity basis conflict |
+| Green Software Foundation — SCI for AI; ISO/IEC 21031:2024 | Conformance layer |
+| Hoffmann et al., 2022 — Chinchilla scaling laws | Impact'IA training data estimation (rejected approach) |
+| Hubblo — RCP ADEME building factor | Impact'IA `FE_batiment` = 0.01 |
+| ITU-T L.1801, Feb 2026 (ETSI ES 204 135) | Unification spine |
+| Kaplan et al., 2020 — Scaling laws | Impact'IA token-to-FLOPS relationship |
+| Lees-Perasso et al., 2026 — GPU embodied impacts (ADEME, NegaOctet) | EcoLogits `GPU_EMBODIED_IMPACT_GWP` = 273 |
+| Li et al. — WUE water model | EcoLogits WCF |
+| Luccioni et al. — per-inference energy measurement | Watershed Activity Tier defaults |
+| ML.ENERGY Leaderboard, arXiv 2505.06371 | EcoLogits GPU energy regression (α, β, γ) |
+| Mistral AI, 2025 — global environmental standard for AI | Impact'IA training calibration; marginal vs average |
+| NVIDIA — HGX H100 product carbon footprint | Watershed `E_emb` derivation |
+| Open Compute Project — Embodied Carbon Disclosure Base Spec v1 | Watershed infrastructure uplift (claim not supported) |
+| Ostrouchov et al., 2020 — Titan GPU survival analysis | EcoLogits `HARDWARE_LIFESPAN` (contested) |
+| Oviedo et al., 2026 — Joule, DOI S2542-4351(26)00114-5 | Independent validation of ML.ENERGY |
+| PACT Pathfinder Framework v3, April 2025 | Provider disclosure (Watershed cites withdrawn v2) |
+| Patterson et al. — carbon footprint of ML training | Common efficiency claims |
+| ResilioDB (Resilio) | Impact'IA hardware embodied values |
+| SNCF Direction Numérique, 2026-09-10 — *Impact'IA vs Ecologits* | §3.5 measured ratios |
+| Strubell et al., 2019 — Energy and policy considerations for NLP | Common efficiency claims |
 
 ---
 
-*This document covers EcoLogits `origin/main` at commit `4215423` (v0.11.0). The current working branch (`feature/media-generation-methodology`) adds multimedia generation scope, which is complementary to Impact'IA's explicit non-coverage of image/audio/video.*
+*Analysis against EcoLogits `main` at commit `3d9c4e8` (v0.11.1), with branch state as of 2026-09-24. Quantitative figures produced by running `compute_llm_impacts_dag()` against those defaults, plus live BoaviztAPI queries. Impact'IA claims are checked against the open-source release (`SNCFdevelopers/ImpactIA`, commit `e946ba0`) — guide, calculator workbook and SNCF's own EcoLogits comparison. ecoact-responsible-ai is read from the local working copy at v0.1.18, commit `04ce40d`. SCI for AI clauses are cited by branch because ratification status could not be verified.*
