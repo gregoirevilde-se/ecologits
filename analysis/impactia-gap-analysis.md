@@ -10,11 +10,14 @@
 > | **Watershed** | Corporate Scope 3 Cat. 1 accounting framework | *Estimating GHG Emissions from AI Use*, Watershed, 2026 (lead author John Bistline) |
 > | **GSF SCI for AI** | Conformance specification | Green Software Foundation, cited by branch (`main` / `dev`) |
 > | **ecoact-responsible-ai** | Deployed corporate inventory application | [SE-Sustainability-Business/ecoact-responsible-ai](https://github.com/SE-Sustainability-Business/ecoact-responsible-ai) v0.1.18, commit `04ce40d` |
+> | **Greenly (Cloud)** | Commercial cloud-billing carbon methodology | [*[Cloud] Guide Méthodologique*](https://help.greenly.tech/fr/articles/589259-cloud-guide-methodologique), Greenly, 2026-07-14 |
 > | **CodeCarbon / BoaviztAPI / BoAmps** | Measurement, hardware LCA, reporting schema | Referenced throughout |
 >
 > **Unification spine:** ITU-T L.1801 (approved 2026-02-06, twinned as ETSI ES 204 135).
 
 **These sources sit at different layers and are complementary rather than competing.** Impact'IA is a bottom-up project calculator that needs a per-request engine underneath it. Watershed is a top-down corporate accounting framework that defines what a company must report and deliberately publishes no code. SCI for AI defines what makes a reported score conformant. ecoact-responsible-ai is a working instance of the corporate-inventory layer, and it is built by orchestrating EcoLogits and BoaviztAPI. EcoLogits is the engine underneath all of them — see §10.
+
+**Greenly is included as a boundary case, not as an AI framework.** It models *cloud infrastructure* from billing data and contains no AI-specific modelling whatsoever — no tokens, no model catalogue, and critically no accelerators. It earns a place here for two reasons: it documents what an incumbent corporate carbon platform actually does with an AI workload today (§5.6), and it covers two lifecycle stages that **none** of the five AI frameworks model at all (§1.5).
 
 ---
 
@@ -26,6 +29,7 @@
 | **EcoLogits `main`** | v0.11.0 → v0.11.1 (`3d9c4e8`). Documentation and dependencies only; no methodology change. |
 | **Gap #1 is implemented** | `feat/prefill-energy-dag` models input-token prefill energy. A defect found against the workbook — the intercept was scaled by GPU count — has been fixed in commit `b6ada3f`. See §3.1. |
 | **New framework** | ecoact-responsible-ai added (§1.4). It is a production instance of the layer §10 previously argued was missing. |
+| **Boundary case added** | Greenly's cloud methodology (§1.5). No AI modelling, but it exposes two stages absent from every AI framework here — refrigerant leakage and tiered data transfer — and it is the clearest available evidence of how AI workloads are mis-accounted in mainstream corporate carbon platforms. |
 
 **Two earlier conclusions are retired.** The statement that Impact'IA is "unavailable publicly" no longer holds. And the claim that EcoLogits' embodied server term is an outlier by 2.7–4.8× was already retracted; the open-sourced factors narrow the agreement from 0.97× to 0.87× but do not restore the original finding. See §3.4.
 
@@ -76,37 +80,69 @@ It is architecturally significant because it **does not model from scratch** —
 
 Its **spend-to-emissions tool** is the notable design: rather than applying a sector emission factor, it inverts provider API list prices into a token count and runs the normal activity-based path. A spend input therefore produces a physically-modelled result. This is methodologically stronger than Watershed's Spend Tier (§4.5).
 
+### 1.5 Greenly (Cloud) — boundary case
+
+A commercial carbon-accounting platform's methodology for cloud infrastructure. It parses provider **cost & usage billing files** and converts line items into physical quantities, splitting emissions across four service families: compute (vCPU-hours), storage (GB-month), data transfer (GB), and a residual "other services" bucket.
+
+| Component | Method | Source |
+|-----------|--------|--------|
+| Compute electricity | vCPU-hours × processor TDP × **40% assumed load factor** | Per-processor TDP |
+| Compute embodied | vCPU claimed ÷ total vCPU on the physical machine | **Dell R740 LCA** |
+| Storage | Academic studies + R740 disk-specific LCA | — |
+| Cooling | Proxy correlation on electricity consumption | ADEME × ARCEP European DC study |
+| **Refrigerant leakage** | g/MWh, R-134a as reference gas | ADEME × ARCEP |
+| Data transfer | 3 tiers: Internet / inter-region / intra-region | ADEME × ARCEP |
+| Other services | Monetary ratio **derived from its own first three categories** | Self-derived |
+| Electricity | Location-based, always | IEA factors |
+
+**It has no AI modelling at all.** There are no tokens, no model catalogue, no GPU term, and the embodied basis is the Dell R740 — a CPU-only 2U server. The consequences are covered in §5.6.
+
+**What it has that no AI framework here does:**
+
+1. **Refrigerant leakage.** Verified absent from EcoLogits (zero occurrences in source) and from ecoact-responsible-ai (zero occurrences in repo), and not modelled by Impact'IA, Watershed or SCI for AI. This is a real Scope 1 emission for on-premise and a Scope 3 emission for cloud, and the entire AI benchmark omits it.
+2. **Tiered data transfer.** Greenly separates public-Internet egress from inter-region and intra-region traffic, and puts Internet at roughly **40× the electricity intensity of inter-region**. EcoLogits excludes WAN entirely; ecoact-responsible-ai applies a single flat factor (0.00124 kgCO₂e/GB, NegaOctet, fibre France) with no tiering.
+
+**Two figures worth carrying forward.** Its stated embodied-versus-operational split is **60/40 in favour of embodied on a low-carbon grid**, inverting to 20/80 on a carbon-intense grid — an independent corroboration that embodied carbon is the dominant term in exactly the French/Nordic regions where AI inference is often sited, and therefore that the unpropagated embodied interval in §3.4 matters. And its monetary carbon intensity spans **0.02–0.2 kgCO₂e/€**, a 10× range that is itself an argument about spend-based methods (§4.5).
+
+**It also disagrees with Impact'IA on scope.** Greenly explicitly excludes building amortisation and employee commute as "difficult to quantify and a minimal share of overall emissions" — the same building term Impact'IA models (§3.3) and the same commute module ecoact documents but has not implemented (§5.4).
+
+**On provider data quality** it reports that only **OVH and AWS** are considered reliable enough to ingest directly, with GCP close and Azure still lacking electricity data. That is independent corroboration that Watershed's Provider Tier is data-starved rather than merely nascent.
+
 ---
 
 ## 2. Stage-by-stage coverage matrix
 
 Symbols: **M** = modelled · **P** = partial · **B** = in boundary, no method · **E** = excluded with justification · **Meas** = can measure (self-hosted) · **–** = absent.
 
-| Phase | Sub-stage | Impact'IA | Watershed | SCI for AI | ecoact-RAI | EcoLogits | CodeCarbon |
-|-------|-----------|:---------:|:---------:|:----------:|:----------:|:---------:|:----------:|
-| **Pre-training** | Data generation & storage | M | – | M | P | – | Meas |
-| | Data annotation | E | – | M | – | – | Meas |
-| | R&D / test training | M | B | M | – | – | Meas |
-| **Training** | Final training run | M | M | M | E | – | Meas |
-| | Retraining / continual learning | – | – | Gap | – | – | Meas |
-| **Pre-inference** | RAG embedding | M | P | M | E | P | Meas |
-| **Inference** | Prefill — input tokens | M | M | P | P | **M** | Meas |
-| | Decode — output tokens | M | M | M | M | M | Meas |
-| | Cached tokens | – | M | – | P | – | – |
-| | Host system (CPU, DRAM, NIC) | P | M | M | M | M | Meas |
-| | Idle / reserved capacity | E | M | B | E | E | – |
-| | App front & orchestration | M | P | M | M | – | Meas |
-| | Observability & monitoring | – | – | M | – | – | Meas |
-| | Storage, artifacts, caching | P | – | M | M | – | Meas |
-| | Safety / moderation / routing | – | B | M | – | – | Meas |
-| | In-DC network gear | M | P | B | – | – | – |
-| | Building / facility embodied | M | M | B | – | P | – |
-| | Data-centre overhead (PUE) | M | M | B | M | M | – |
-| | External network (WAN) | E | – | B | P | – | – |
-| **End-user** | Terminal / client-side | E | E | M | M | – | Meas |
-| **End-of-life** | Retirement / decommissioning | M | – | M | P | P | – |
+| Phase | Sub-stage | Impact'IA | Watershed | SCI for AI | ecoact-RAI | Greenly | EcoLogits | CodeCarbon |
+|-------|-----------|:---------:|:---------:|:----------:|:----------:|:-------:|:---------:|:----------:|
+| **Pre-training** | Data generation & storage | M | – | M | P | P | – | Meas |
+| | Data annotation | E | – | M | – | – | – | Meas |
+| | R&D / test training | M | B | M | – | – | – | Meas |
+| **Training** | Final training run | M | M | M | E | – | – | Meas |
+| | Retraining / continual learning | – | – | Gap | – | – | – | Meas |
+| **Pre-inference** | RAG embedding | M | P | M | E | P | P | Meas |
+| **Inference** | Prefill — input tokens | M | M | P | P | – | **M** | Meas |
+| | Decode — output tokens | M | M | M | M | – | M | Meas |
+| | Cached tokens | – | M | – | P | – | – | – |
+| | **Accelerator (GPU) hardware** | M | M | M | M | **–** | M | Meas |
+| | Host system (CPU, DRAM, NIC) | P | M | M | M | **M** | M | Meas |
+| | Idle / reserved capacity | E | M | B | E | P | E | – |
+| | App front & orchestration | M | P | M | M | M | – | Meas |
+| | Observability & monitoring | – | – | M | – | P | – | Meas |
+| | Storage, artifacts, caching | P | – | M | M | M | – | Meas |
+| | Safety / moderation / routing | – | B | M | – | – | – | Meas |
+| | In-DC network gear | M | P | B | – | E | – | – |
+| | Building / facility embodied | M | M | B | – | E | P | – |
+| | Data-centre overhead (PUE) | M | M | B | M | P | M | – |
+| | **Refrigerant leakage** | – | – | – | – | **M** | – | – |
+| | External network (WAN) | E | – | B | P | **M** | – | – |
+| **End-user** | Terminal / client-side | E | E | M | M | – | – | Meas |
+| **End-of-life** | Retirement / decommissioning | M | – | M | P | P | P | – |
 
-**Reading.** *Decode — output tokens* remains the only stage every framework meets. SCI for AI specifies the widest boundary but supplies no methods for most of it. ecoact-responsible-ai is the only one reaching end-user and team hardware in a shipping product, and the only one to exclude training explicitly. EcoLogits' prefill cell is now **M** rather than **P** — see §3.1.
+**Reading.** *Decode — output tokens* remains the only stage every *AI* framework meets. SCI for AI specifies the widest boundary but supplies no methods for most of it. ecoact-responsible-ai is the only one reaching end-user and team hardware in a shipping product, and the only one to exclude training explicitly. EcoLogits' prefill cell is now **M** rather than **P** — see §3.1.
+
+**The two bolded Greenly-only cells are the reason it is in this table.** Refrigerant leakage is modelled by exactly one of seven frameworks, and tiered WAN transfer by one. The bolded **–** in the accelerator row is the counterpart: the only framework covering refrigerants is also the only one that cannot see a GPU.
 
 ---
 
@@ -252,7 +288,9 @@ These are **different indicators under ISO 14044**, not different units of one q
 
 A direct, unreconciled conflict between two 2025–26 standards. ISO/IEC 21031:2024 Clause 12 **forbids** market-based measures; ITU-T L.1801 clause 8.1.3.2 NOTE 4 **prefers** them; Watershed and GHG Protocol Scope 2 require dual reporting. EcoLogits and ecoact-responsible-ai are both location-based only.
 
-The implication is that the basis must be an explicit, labelled parameter — never a silent default, and never replacing location-based.
+Greenly is the most explicit of the sources on this point, and lands on the same side as EcoLogits. It applies location-based accounting *"even though cloud providers subscribe to numerous renewable energy contracts,"* on the grounds that it is **more representative of the real physical impact on the grid** and keeps consistency with the rest of its factor library. That is a useful citation: a commercial platform with a direct commercial incentive to report flattering numbers declining to use its clients' providers' PPAs.
+
+The implication is unchanged — the basis must be an explicit, labelled parameter, never a silent default and never replacing location-based.
 
 ### 4.4 Functional units
 
@@ -267,11 +305,19 @@ The implication is that the basis must be an explicit, labelled parameter — ne
 
 Three of these want per-token intensity and EcoLogits reports per request. ecoact-responsible-ai already hand-rolls the conversion, which is evidence the helper belongs upstream.
 
-### 4.5 Spend-based estimation
+### 4.5 Spend-based estimation — three distinct designs
 
-Watershed's Spend Tier applies a sector emission factor to procurement spend and, by its own framing, exists to be replaced by better data. Independent checks put it at 2.5–3.6× overestimation.
+Three of these frameworks accept spend as an input, and they solve it three different ways. The ordering is not a matter of taste; it is a matter of how far the money is from the physics.
 
-ecoact-responsible-ai solves the same problem better: it inverts provider API list pricing into a token count, then runs the ordinary activity-based path. The input is spend; the output is physically modelled. That is the design the Spend Tier should have had, and it is an argument against EcoLogits ever shipping a sector-factor fallback.
+| Design | Framework | Mechanism | Weakness |
+|--------|-----------|-----------|----------|
+| **Sector factor** | Watershed Spend Tier | Published EEIO/sector factor × procurement spend | Overestimates 2.5–3.6×. Nothing physical enters the calculation. |
+| **Self-derived ratio** | Greenly "other services" | Carbon-per-euro ratio computed from *its own* physically-modelled compute, storage and transfer, then applied to the residual | Only as good as the physical categories, and only valid for services resembling them. But it is internally calibrated rather than borrowed. |
+| **Price inversion** | ecoact-responsible-ai | Invert provider API list prices → token count → ordinary activity-based path | Depends on list-price accuracy and breaks on negotiated or bundled pricing. The output is fully physically modelled. |
+
+Greenly's variant is the useful middle finding: it is the only one that admits a spend fallback *is* needed for a residual and then restricts it to a ratio it derived itself, which is a materially better idea than importing a sector average. Its own published range for that ratio — **0.02–0.2 kgCO₂e/€**, a factor of 10 — is simultaneously the best available argument for why no spend method should be a headline number.
+
+For EcoLogits the conclusion is unchanged and now better supported: a measurement library should not ship a sector-factor fallback. If a spend path is ever wanted, ecoact's price inversion is the right design and Greenly's self-derived ratio is the right fallback for whatever it cannot reach.
 
 ---
 
@@ -329,6 +375,18 @@ Findings from five source-verification passes, one adversarial fact-check, and o
 | Google reduced per-prompt energy 47-fold year-over-year | 47× is Scope 2 **market-based** emissions. Energy fell 33×; total emissions 44×. Quoting 47× as efficiency overstates the measured improvement by ~40%, and it is the figure most flattered by procurement. |
 | Patterson's 88× shows infrastructure efficiency; Strubell showed a huge training run | The 88× is dominated by a compute-estimation error — Strubell assumed a NAS trained full-size models when it used small proxy tasks. Strubell's famous 626,155 lb is the NAS; the actual Transformer (big) run in the same table is 192 lb, ~3,260× smaller. |
 
+### 5.6 Against Greenly
+
+| Claim | Finding |
+|-------|---------|
+| The cloud methodology measures a client's cloud footprint | **It cannot see an accelerator.** Compute is `vCPU-hours × TDP × 40% load`, and embodied carbon is apportioned as `vCPU claimed ÷ total vCPU on the machine`, benchmarked to a **Dell R740** — a CPU-only 2U server with no GPU in its LCA. A self-hosted LLM inference workload on a GPU instance is therefore billed on its vCPU-hours alone, missing the component that carries essentially all the energy and most of the embodied carbon. On an 8×H100 node EcoLogits attributes 5,700 kgCO₂e to the non-GPU server and 2,184 to the accelerators (§3.4); Greenly's apportionment sees a fraction of the former and none of the latter. |
+| 40% average load factor | Defensible for general cloud compute, but it is a constant rather than a measurement, and the article itself notes that providers withhold the actual average-workload figure. For AI inference the true figure is both higher and strongly bimodal between prefill and decode. |
+| Refrigerant leakage via ADEME × ARCEP g/MWh | Sound, and unique in this comparison — but pinned to **R-134a** as reference gas. Hyperscale facilities increasingly use lower-GWP refrigerants, so the factor is likely conservative for exactly the data centres running large AI workloads. |
+
+**This is the finding worth carrying out of the comparison.** Greenly is a mainstream commercial carbon platform and this is its documented current method. An organisation measuring its AI footprint through a cloud-billing platform of this design is materially under-counting it, and the under-count grows with how GPU-heavy the workload is. That is a stronger argument for the EcoLogits layer than any single gap item in §9: the incumbent tools are not imprecise about AI, they are structurally blind to it.
+
+In fairness, Greenly never claims to model AI, and API-based LLM usage arrives as vendor spend rather than cloud billing, landing elsewhere in an inventory. The blindness bites specifically on **self-hosted inference and fine-tuning on cloud GPU instances** — which is precisely the deployment an organisation choosing self-hosting for data-sovereignty reasons will have.
+
 ---
 
 ## 6. What checked out
@@ -344,6 +402,8 @@ Verification is only useful if it can also confirm.
 | Watershed Activity Tier defaults | `EI_in`/`EI_out` 0.32/0.70 and 0.96/2.1, PUE 1.10/1.56, `E_emb` 0.017/0.025, `E_train` 0.1/0.5 all verified exact against Table 2. |
 | Watershed FinCo case arithmetic | 13.4 / 9.1 / 5.4 & 3.7 / 4.5 & 3.2 tCO₂e all reproduce, plus the $100k and 13,200/4,400 MTok inputs. |
 | Watershed cites neither EcoLogits nor L.1801 | Zero hits for EcoLogits, Boavizta, GenAI Impact, ITU, L.1801 or ETSI across the full 43-page text. |
+| Refrigerants absent from every AI framework | Verified by source search: zero occurrences of refrigerant, coolant or R-134a terms in EcoLogits, and zero in the ecoact-responsible-ai repository. Not modelled by Impact'IA, Watershed or SCI for AI either. Greenly is the only framework here that models it. |
+| ecoact-responsible-ai does not tier data transfer | Verified in `app/seeding/network_transfer_parameters.py`: a single `fiber_fr` factor at 0.00124 kgCO₂e/GB. The inter-region / intra-region split exists only in Greenly. |
 | Impact'IA operational energy vs Watershed | Watershed's 0.96 Wh/1k output tokens sits between EcoLogits' dense-70B (0.548) and MoE 37B/671B (3.316) cases. Operational energy agrees well across frameworks; embodied is where divergence lives. |
 
 ---
@@ -390,6 +450,7 @@ Reordered after the workbook pass. A merge-blocking bug on an in-flight branch o
 | **6 — Medium** | kgCO₂e/MTok normalisation helper | Watershed + SCI for AI | Both use per-token intensity; EcoLogits reports per request. ecoact-RAI already hand-rolls this as `sci_per_token`. |
 | **7 — Medium** | First-class cached-token handling | ecoact-RAI + Watershed | ecoact applies a 1/6 weight on one path and 0 on another for want of a library primitive. Folds into `feat/KV-cache-impacts`, currently 109 commits behind `main`. |
 | **8 — Medium** | Selectable marginal vs average basis | Watershed | Optional `capacity_factor`, default `None` = current marginal behaviour. |
+| **8b — Low** | Refrigerant leakage term | Greenly | The only stage in the matrix that exactly one of seven frameworks models. An optional g/MWh factor on `request_energy`, following ADEME × ARCEP, with a refrigerant selector rather than hard-coding R-134a. Small term, but it is a genuine boundary hole rather than a precision question. |
 | **9 — Research** | Training as a separate line item | All five | `RangeValue` denominator 10¹⁴–10¹⁶. Urgency downgraded: correcting Watershed's inputs makes this a small term for widely deployed models, and SNCF measures a 13% median share. |
 | **Rejected** | Spend Tier fallback | Watershed | Overestimates 2.5–3.6×. If a spend path is ever wanted, ecoact's pricing-inversion design is the right one — but it belongs in an inventory tool, not the library. |
 
@@ -413,7 +474,7 @@ Reordered after the workbook pass. A merge-blocking bug on an in-flight branch o
 | Stage | Justification |
 |-------|---------------|
 | End-user terminal | Impact'IA, Watershed and EcoLogits independently excluded it. SCI for AI reverses this, and ecoact-RAI models it at the inventory layer — which is the right place. |
-| External network (WAN) | ~4% share, outside project scope in most methodologies, and ecoact-RAI already covers it where needed. |
+| External network (WAN) | ~4% share and outside project scope in most methodologies. Note, though, that Greenly puts public-Internet egress at ~40× inter-region intensity, so a flat factor (as in ecoact-RAI) is the wrong shape if this is ever revisited at the inventory layer. |
 | Data annotation labour | <0.1% share, not hardware-related. |
 
 ---
@@ -427,6 +488,9 @@ Reordered after the workbook pass. A merge-blocking bug on an in-flight branch o
 | **Watershed** | What goes in this company's Scope 3 inventory? | Reporting-entity-year | Boundary discipline, tiering, and the only concrete provider-disclosure schema. No implementation, two global constants, several unsupported citations. |
 | **SCI for AI** | What makes a reported score conformant? | Intensity per functional unit | The only source with `shall`/`should`/`may`. Widest specified boundary. Ratified text thinner than the `dev` branch usually quoted; drops the stage where retraining lives. |
 | **ecoact-responsible-ai** | What did this organisation's AI actually cost, this month? | Project-month | A production instance of the corporate-inventory layer, orchestrating EcoLogits and BoaviztAPI. Location-based only; training excluded; several documented modules unimplemented. |
+| **Greenly (Cloud)** | What did this organisation's cloud bill cost the climate? | Reporting-entity-month, by service and country | Not an AI layer at all — the incumbent it would have to displace. Strong on billing-derived physical data, refrigerants and tiered transfer; structurally unable to see a GPU. |
+
+**Greenly defines the alternative.** The four AI frameworks argue about how precisely to model an accelerator. Greenly is what an organisation gets *today* if it does not adopt any of them: a rigorous, well-sourced, location-based cloud inventory that resolves by service and by country, and that treats an H100 as a handful of vCPU-hours. The gap between the two is not a modelling refinement, it is a missing component.
 
 **The most actionable finding remains a positioning problem, not an engineering one.** Watershed's Activity Tier needs per-model energy intensities it cannot supply. Impact'IA needs a per-request engine and imports EcoLogits' constants to get one. An SCI Consumer score needs something to compute O and M per token. EcoLogits does all of this and appears in the G7 catalogue of 13 initiatives — and is cited nowhere in the Watershed paper.
 
@@ -445,7 +509,11 @@ The previous revision argued that no one had built the corporate-inventory layer
 | d'Orgeval et al., 2026 — LCA of GenAI data centers | Impact'IA training FLOPS approach |
 | Elsworth et al. — Gemini per-prompt measurement | Idle-capacity and attribution framing |
 | Epoch AI, 2025 — OpenAI 2024 compute allocation | Impact'IA R&D multiplier |
+| ADEME × ARCEP — European data centres; refrigerant leakage g/MWh; network transfer | Greenly cooling, refrigerants and transfer; Impact'IA switch ratio |
+| Dell R740 — server LCA | Greenly compute and storage embodied basis |
 | GHG Protocol — Scope 2 dual reporting; Scope 3 revision Phase 1 | Electricity basis conflict |
+| Greenly, 2026 — *[Cloud] Guide Méthodologique* | Cloud boundary case (§1.5, §5.6) |
+| IEA — electricity emission factors | Greenly electricity |
 | Green Software Foundation — SCI for AI; ISO/IEC 21031:2024 | Conformance layer |
 | Hoffmann et al., 2022 — Chinchilla scaling laws | Impact'IA training data estimation (rejected approach) |
 | Hubblo — RCP ADEME building factor | Impact'IA `FE_batiment` = 0.01 |
@@ -456,6 +524,8 @@ The previous revision argued that no one had built the corporate-inventory layer
 | Luccioni et al. — per-inference energy measurement | Watershed Activity Tier defaults |
 | ML.ENERGY Leaderboard, arXiv 2505.06371 | EcoLogits GPU energy regression (α, β, γ) |
 | Mistral AI, 2025 — global environmental standard for AI | Impact'IA training calibration; marginal vs average |
+| NegaOctet, 2023 — fibre network transfer, France | ecoact-responsible-ai network factor |
+| University of Louisville — storage study | Greenly storage model |
 | NVIDIA — HGX H100 product carbon footprint | Watershed `E_emb` derivation |
 | Open Compute Project — Embodied Carbon Disclosure Base Spec v1 | Watershed infrastructure uplift (claim not supported) |
 | Ostrouchov et al., 2020 — Titan GPU survival analysis | EcoLogits `HARDWARE_LIFESPAN` (contested) |
