@@ -32,8 +32,8 @@ BATCH_SIZE = 64
 
 # Prefill energy constants (Mistral-7B on 1x A100 as baseline, Sarathi-Serve 2403.02310 Fig. 4)
 PREFILL_INTERCEPT_BASE_MS = 17.88   # fixed overhead per request (ms), independent of GPU count
-PREFILL_EFFICIENCY_LOW = 0.15       # Path A lower bound: prefill / decode per-token GPU energy ratio
-PREFILL_EFFICIENCY_HIGH = 0.25      # Path A upper bound
+PREFILL_EFFICIENCY_LOW = 0.035      # Path A lower bound: prefill / decode per-token GPU energy ratio (CLEER, 2026)
+PREFILL_EFFICIENCY_HIGH = 0.11      # Path A upper bound: CLEER max 5.5%, doubled for near-peak prefill power
 PREFILL_TTFT_BASELINE_S = 0.44      # Mistral-7B median TTFT from OpenRouter (seconds)
 PREFILL_COEFF_BASELINE_MS = 0.062   # Mistral-7B prefill ms per input token
 
@@ -141,7 +141,7 @@ def gpu_prefill_energy(
     Compute prefill energy consumption of a single GPU as a RangeValue.
 
     Uses two bounding approaches:
-    - Path A (efficiency ratio): prefill is 15-25% as energy-intensive per token as decode.
+    - Path A (efficiency ratio): prefill is 3.5-11% as energy-intensive per token as decode.
     - Path B (time-based): GPU runs at the same average power as during decode, proportional to prefill time.
 
     Returns:
