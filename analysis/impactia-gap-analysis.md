@@ -1,6 +1,6 @@
 # Gap Analysis: AI Emissions Frameworks ↔ EcoLogits
 
-> **Document scope:** analysis against EcoLogits `main` (v0.11.1, commit `3d9c4e8`), with branch state as of 2026-09-24.
+> **Document scope:** analysis against EcoLogits `main` (v0.11.1, commit `3d9c4e8`), with branch state as of 2026-10-02.
 >
 > **Sources under comparison:**
 >
@@ -11,13 +11,16 @@
 > | **GSF SCI for AI** | Conformance specification | Green Software Foundation, cited by branch (`main` / `dev`) |
 > | **ecoact-responsible-ai** | Deployed corporate inventory application | [SE-Sustainability-Business/ecoact-responsible-ai](https://github.com/SE-Sustainability-Business/ecoact-responsible-ai) v0.1.18, commit `04ce40d` |
 > | **Greenly (Cloud)** | Commercial cloud-billing carbon methodology | [*[Cloud] Guide Méthodologique*](https://help.greenly.tech/fr/articles/589259-cloud-guide-methodologique), Greenly, 2026-07-14 |
+> | **CLEER** | Measurement-calibrated energy engine for closed models, plus an emissions accounting method | Sustainable AI Group, [launch](https://sustainableaigroup.com/cleerlaunch) 2026-09-29 — *CLEER Technical Report* (CLEER-Text-0926), *Closed AI Emissions Calculation* (CAIEC-0926), and the [`sustainableaigroup/CLEER`](https://github.com/sustainableaigroup/CLEER) dataset at commit `457c70e` |
 > | **CodeCarbon / BoaviztAPI / BoAmps** | Measurement, hardware LCA, reporting schema | Referenced throughout |
 >
 > **Unification spine:** ITU-T L.1801 (approved 2026-02-06, twinned as ETSI ES 204 135).
 
 **These sources sit at different layers and are complementary rather than competing.** Impact'IA is a bottom-up project calculator that needs a per-request engine underneath it. Watershed is a top-down corporate accounting framework that defines what a company must report and deliberately publishes no code. SCI for AI defines what makes a reported score conformant. ecoact-responsible-ai is a working instance of the corporate-inventory layer, and it is built by orchestrating EcoLogits and BoaviztAPI. EcoLogits is the engine underneath all of them — see §10.
 
-**Greenly is included as a boundary case, not as an AI framework.** It models *cloud infrastructure* from billing data and contains no AI-specific modelling whatsoever — no tokens, no model catalogue, and critically no accelerators. It earns a place here for two reasons: it documents what an incumbent corporate carbon platform actually does with an AI workload today (§5.6), and it covers two lifecycle stages that **none** of the five AI frameworks model at all (§1.5).
+**CLEER is a second engine.** It answers the same question as EcoLogits — energy per token of a named model — but derives it from 2,400+ measured runs of open models on current hardware rather than from a regression and a parameter-count estimate. It also ships a full accounting method from accelerator energy to an inventory line. It is the most important addition to this comparison so far, because it is the first source that can test EcoLogits' operational energy numbers directly, and they do not hold up (§3.6).
+
+**Greenly is included as a boundary case, not as an AI framework.** It models *cloud infrastructure* from billing data and contains no AI-specific modelling whatsoever — no tokens, no model catalogue, and critically no accelerators. It earns a place here for two reasons: it documents what an incumbent corporate carbon platform actually does with an AI workload today (§5.6), and it covers two lifecycle stages that **none** of the six AI frameworks model at all (§1.5).
 
 ---
 
@@ -25,13 +28,15 @@
 
 | Area | Change |
 |------|--------|
-| **Impact'IA is now open source** | The calculator workbook and SNCF's own EcoLogits comparison are public. Every Impact'IA claim below was previously checked against a PDF that could not be followed externally; cell formulas can now be read directly. This closes five open verification items (§5.1–5.5) and revises two factors. |
-| **EcoLogits `main`** | v0.11.0 → v0.11.1 (`3d9c4e8`). Documentation and dependencies only; no methodology change. |
-| **Gap #1 is implemented** | `feat/prefill-energy-dag` models input-token prefill energy. A defect found against the workbook — the intercept was scaled by GPU count — has been fixed in commit `b6ada3f`. See §3.1. |
-| **New framework** | ecoact-responsible-ai added (§1.4). It is a production instance of the layer §10 previously argued was missing. |
-| **Boundary case added** | Greenly's cloud methodology (§1.5). No AI modelling, but it exposes two stages absent from every AI framework here — refrigerant leakage and tiered data transfer — and it is the clearest available evidence of how AI workloads are mis-accounted in mainstream corporate carbon platforms. |
+| **CLEER added** (§1.6) | Sustainable AI Group's engine and accounting method, released 2026-09-29. Read from both documents, the dataset repository, and the launch page. |
+| **EcoLogits' operational energy is 10–18× above CLEER** (§3.6) | For Claude Sonnet 4.5, EcoLogits gives 1.05–1.85 Wh of GPU energy per 1,000 output tokens; CLEER gives 0.105 Wh. On Google's own 0.14 Wh Gemini disclosure, EcoLogits lands 7.5–14× high. This is now the largest disagreement in the document, and it is on the term every framework models. |
+| **Prefill ranges can be narrowed** (§3.1) | CLEER's per-model estimates put an input token at 3.5–5.5% of an output token's energy. That falls inside EcoLogits' prefill `RangeValue`, but well below its Path A bounds (15–25%), and it rules out Watershed's 33%. |
+| **The embodied gap is explained** (§3.4) | CLEER uses NVIDIA's GPU figure (like Watershed) and applies EcoLogits' 72.4% host share *as a ratio*, giving 5,325 kg per machine. Adding the host tray in absolute terms instead gives 7,853 kg, within 0.4% of EcoLogits' 7,884. The method choice, not the data, explains the gap. |
+| **Training conflict gains a position that reverses the urgency** (§7) | CLEER allocates a provider's whole development compute to the reporting period by token share, which makes development 58% of the inventory in its worked example. Under the lifetime amortisation this document used, training is a small term. |
+| **Positioning changed** (§10) | Watershed has announced a design partnership with Sustainable AI Group to fill its Activity Tier's per-token gap with CLEER factors. That is the gap this document argued EcoLogits should fill. |
+| **Earlier revision** (2026-09-25) | Impact'IA open-sourced and checked against its workbook; prefill intercept fixed (`b6ada3f`); ecoact-responsible-ai added (§1.4); Greenly added as a boundary case (§1.5). |
 
-**Two earlier conclusions are retired.** The statement that Impact'IA is "unavailable publicly" no longer holds. And the claim that EcoLogits' embodied server term is an outlier by 2.7–4.8× was already retracted; the open-sourced factors narrow the agreement from 0.97× to 0.87× but do not restore the original finding. See §3.4.
+**Three earlier conclusions are retired.** "Operational energy agrees well across frameworks; embodied is where divergence lives" (§6) no longer holds: the earlier agreement was between sources built on the same older measurements. The statement that Impact'IA is "unavailable publicly" no longer holds. And the claim that EcoLogits' embodied server term is an outlier by 2.7–4.8× stays retracted. The open-sourced factors narrowed the agreement from 0.97× to 0.87×, and CLEER now explains the remaining low anchor (§3.4).
 
 ---
 
@@ -99,7 +104,7 @@ A commercial carbon-accounting platform's methodology for cloud infrastructure. 
 
 **What it has that no AI framework here does:**
 
-1. **Refrigerant leakage.** Verified absent from EcoLogits (zero occurrences in source) and from ecoact-responsible-ai (zero occurrences in repo), and not modelled by Impact'IA, Watershed or SCI for AI. This is a real Scope 1 emission for on-premise and a Scope 3 emission for cloud, and the entire AI benchmark omits it.
+1. **Refrigerant leakage.** Verified absent from EcoLogits (zero occurrences in source) and from ecoact-responsible-ai (zero occurrences in repo), and not modelled by Impact'IA, Watershed, SCI for AI or CLEER. This is a real Scope 1 emission for on-premise and a Scope 3 emission for cloud, and the entire AI benchmark omits it.
 2. **Tiered data transfer.** Greenly separates public-Internet egress from inter-region and intra-region traffic, and puts Internet at roughly **40× the electricity intensity of inter-region**. EcoLogits excludes WAN entirely; ecoact-responsible-ai applies a single flat factor (0.00124 kgCO₂e/GB, NegaOctet, fibre France) with no tiering.
 
 **Two figures worth carrying forward.** Its stated embodied-versus-operational split is **60/40 in favour of embodied on a low-carbon grid**, inverting to 20/80 on a carbon-intense grid — an independent corroboration that embodied carbon is the dominant term in exactly the French/Nordic regions where AI inference is often sited, and therefore that the unpropagated embodied interval in §3.4 matters. And its monetary carbon intensity spans **0.02–0.2 kgCO₂e/€**, a 10× range that is itself an argument about spend-based methods (§4.5).
@@ -108,41 +113,80 @@ A commercial carbon-accounting platform's methodology for cloud infrastructure. 
 
 **On provider data quality** it reports that only **OVH and AWS** are considered reliable enough to ingest directly, with GCP close and Azure still lacking electricity data. That is independent corroboration that Watershed's Provider Tier is data-starved rather than merely nascent.
 
+### 1.6 CLEER (Sustainable AI Group)
+
+CLEER (*Closed-model Latent Energy Estimation Range*) estimates the energy of closed models — GPT, Claude, Gemini — that cannot be measured directly. Authors are Jegham, Koh, Gamazaychikov and Luccioni; the last co-authored the measurements Watershed's defaults rest on. Pilots ran with Etsy, Hg and Sovos; compute came from Lambda.
+
+It has two layers, released together:
+
+| Layer | Document | What it does |
+|-------|----------|--------------|
+| **Energy engine** | *CLEER Technical Report*, CLEER-Text-0926 | Test → Map → Project → Distribute. Measures 20+ open models (20B–2.8T parameters) on B300, B200 and H200 across EP1–EP8 and batch 32–512: 2,400+ runs, 425M+ tokens, GPU power via `pynvml` at 100 ms. Maps each closed model to a weighted set of five open proxies, then projects the proxies' power curves onto the closed model's observed speed. |
+| **Accounting method** | *Closed AI Emissions Calculation*, CAIEC-0926 | Turns accelerator energy into an inventory line for an enterprise buying third-party closed models: host, idle, PUE, grid factor, embodied hardware, construction, and a development share. Each exclusion is sized. |
+
+**How the engine works.** Mixture-of-experts models are pruned to their active experts, which the report validates against DeepSeek V3 (<2% throughput per GPU) and GPT-OSS-20B (≤7%). Closed-model size is inferred by k-nearest-neighbours on Artificial Analysis Omniscience accuracy (0.87 correlation with active parameters), context window and launch date. The report **explicitly rejects price as a size proxy**, with ~85% leave-one-out accuracy. It then inverts the proxies' throughput-versus-batch curve at the closed model's observed P5–P95 tokens per second to find an operating batch, and reads power at that batch:
+
+```
+E_out = P_mean × (1 / TPS) / 3600               [Wh per output token]
+E_in  = P_mean × s_TTFT / 3600                  [Wh per input token]
+```
+
+`s_TTFT` is the slope of time-to-first-token against prompt length for each model; the intercept is dropped as a fixed start-up cost. Gemini runs on TPUs, which cannot be metered externally, so it takes a separate path: a Monte Carlo simulation anchored to Google's 0.14 Wh accelerator-only median prompt.
+
+**How the accounting works** (GPU path; the TPU path differs only in host share and embodied):
+
+| Term | Factor | Basis |
+|------|--------|-------|
+| Host (CPU, DRAM, NIC) | ×1.50 | RAPL on a B300 node: CPU + DRAM 375 W constant, plus a metered remainder from Latif et al. |
+| Idle and reserved capacity | ×1.10 | Average framing — sides with Watershed and Google |
+| PUE | 1.45 | US average, LBNL 2024, as in Watershed's worked example. Provider fleet PUEs are not accepted because closed models run partly in third-party capacity. |
+| Combined uplift | **×2.39** GPU, ×2.28 TPU | Reproduces Google's 1.71 when Google's own PUE of 1.09 is used |
+| Grid factor | Region → provider fleet → **0.41** kgCO₂e/kWh US lifecycle → **0.64** behind-the-meter gas override | Location-based primary. eGRID2024 0.341 plus 0.069 upstream, with 2.3% methane leakage. |
+| Embodied | 90 g/kWh of accelerator energy (GPU), 145 (TPU) | §3.4 |
+| Construction | 7 g/kWh of facility energy | Google TPU life-cycle assessment |
+| Development | d = 1.5 × inference compute, allocated by token share | Epoch AI (Anthropic spend, 1.52) and SemiAnalysis (60/40). See §7. |
+
+**Uncertainty** comes in two tracks: statistical, summed with perfect positive correlation (the same convention as EcoLogits' `RangeValue`), and systematic, as named scenarios. The compounded upper bound is +62%.
+
+**What is open and what is not.** The methodology is CC BY 4.0 and the dashboard code Apache-2.0. The dashboard data is CC BY-NC 4.0, so commercial use needs written permission. More significantly, the dataset schema states **"Per-token energy intensities are not published"** — the build fails if one appears — and the token counts behind the six workloads are withheld as well. Per-configuration benchmark data is available only on request under a data-use agreement. Per-model factors for inventories and telemetry are sold separately as *CLEER Feed*. The public release therefore gives per-session results for undisclosed workloads, but not the per-token factor an inventory or a library needs.
+
 ---
 
 ## 2. Stage-by-stage coverage matrix
 
 Symbols: **M** = modelled · **P** = partial · **B** = in boundary, no method · **E** = excluded with justification · **Meas** = can measure (self-hosted) · **–** = absent.
 
-| Phase | Sub-stage | Impact'IA | Watershed | SCI for AI | ecoact-RAI | Greenly | EcoLogits | CodeCarbon |
-|-------|-----------|:---------:|:---------:|:----------:|:----------:|:-------:|:---------:|:----------:|
-| **Pre-training** | Data generation & storage | M | – | M | P | P | – | Meas |
-| | Data annotation | E | – | M | – | – | – | Meas |
-| | R&D / test training | M | B | M | – | – | – | Meas |
-| **Training** | Final training run | M | M | M | E | – | – | Meas |
-| | Retraining / continual learning | – | – | Gap | – | – | – | Meas |
-| **Pre-inference** | RAG embedding | M | P | M | E | P | P | Meas |
-| **Inference** | Prefill — input tokens | M | M | P | P | – | **M** | Meas |
-| | Decode — output tokens | M | M | M | M | – | M | Meas |
-| | Cached tokens | – | M | – | P | – | – | – |
-| | **Accelerator (GPU) hardware** | M | M | M | M | **–** | M | Meas |
-| | Host system (CPU, DRAM, NIC) | P | M | M | M | **M** | M | Meas |
-| | Idle / reserved capacity | E | M | B | E | P | E | – |
-| | App front & orchestration | M | P | M | M | M | – | Meas |
-| | Observability & monitoring | – | – | M | – | P | – | Meas |
-| | Storage, artifacts, caching | P | – | M | M | M | – | Meas |
-| | Safety / moderation / routing | – | B | M | – | – | – | Meas |
-| | In-DC network gear | M | P | B | – | E | – | – |
-| | Building / facility embodied | M | M | B | – | E | P | – |
-| | Data-centre overhead (PUE) | M | M | B | M | P | M | – |
-| | **Refrigerant leakage** | – | – | – | – | **M** | – | – |
-| | External network (WAN) | E | – | B | P | **M** | – | – |
-| **End-user** | Terminal / client-side | E | E | M | M | – | – | Meas |
-| **End-of-life** | Retirement / decommissioning | M | – | M | P | P | P | – |
+| Phase | Sub-stage | Impact'IA | Watershed | SCI for AI | ecoact-RAI | Greenly | CLEER | EcoLogits | CodeCarbon |
+|-------|-----------|:---------:|:---------:|:----------:|:----------:|:-------:|:-----:|:---------:|:----------:|
+| **Pre-training** | Data generation & storage | M | – | M | P | P | – | – | Meas |
+| | Data annotation | E | – | M | – | – | – | – | Meas |
+| | R&D / test training | M | B | M | – | – | **M** | – | Meas |
+| **Training** | Final training run | M | M | M | E | – | **M** | – | Meas |
+| | Retraining / continual learning | – | – | Gap | – | – | P | – | Meas |
+| **Pre-inference** | RAG embedding | M | P | M | E | P | – | P | Meas |
+| **Inference** | Prefill — input tokens | M | M | P | P | – | M | **M** | Meas |
+| | Decode — output tokens | M | M | M | M | – | M | M | Meas |
+| | Cached tokens | – | M | – | P | – | **M** | – | – |
+| | **Accelerator (GPU) hardware** | M | M | M | M | **–** | M | M | Meas |
+| | Host system (CPU, DRAM, NIC) | P | M | M | M | **M** | M | M | Meas |
+| | Idle / reserved capacity | E | M | B | E | P | M | E | – |
+| | App front & orchestration | M | P | M | M | M | – | – | Meas |
+| | Observability & monitoring | – | – | M | – | P | – | – | Meas |
+| | Storage, artifacts, caching | P | – | M | M | M | E | – | Meas |
+| | Safety / moderation / routing | – | B | M | – | – | – | – | Meas |
+| | In-DC network gear | M | P | B | – | E | E | – | – |
+| | Building / facility embodied | M | M | B | – | E | M | P | – |
+| | Data-centre overhead (PUE) | M | M | B | M | P | M | M | – |
+| | **Refrigerant leakage** | – | – | – | – | **M** | – | – | – |
+| | External network (WAN) | E | – | B | P | **M** | E | – | – |
+| **End-user** | Terminal / client-side | E | E | M | M | – | E | – | Meas |
+| **End-of-life** | Retirement / decommissioning | M | – | M | P | P | E | P | – |
 
 **Reading.** *Decode — output tokens* remains the only stage every *AI* framework meets. SCI for AI specifies the widest boundary but supplies no methods for most of it. ecoact-responsible-ai is the only one reaching end-user and team hardware in a shipping product, and the only one to exclude training explicitly. EcoLogits' prefill cell is now **M** rather than **P** — see §3.1.
 
-**The two bolded Greenly-only cells are the reason it is in this table.** Refrigerant leakage is modelled by exactly one of seven frameworks, and tiered WAN transfer by one. The bolded **–** in the accelerator row is the counterpart: the only framework covering refrigerants is also the only one that cannot see a GPU.
+**CLEER covers the inference core most completely, and sizes what it leaves out.** It is the only framework with a method for every inference row from prefill to idle capacity, including cached tokens. Three of its five **E** cells carry a quantified share — storage 0.11%, WAN 0.43% (0.17% on a second basis), end-of-life 0.12–0.17% — tested against a 1% item and aggregate cut-off from ITU-T L.1801 and L.1410. End-user devices are excluded as not additive to the purchase, and the in-DC network uplift (×1.14) appears only as a sensitivity. Its development term covers R&D and final training together, so retraining is partial by construction.
+
+**The two bolded Greenly-only cells are the reason it is in this table.** Refrigerant leakage is modelled by exactly one of eight frameworks, and tiered WAN transfer by one. The bolded **–** in the accelerator row is the counterpart: the only framework covering refrigerants is also the only one that cannot see a GPU.
 
 ---
 
@@ -188,6 +232,18 @@ Path A treats prefill as 15–25% as energy-intensive per token as decode; Path 
 
 > **Defect found and fixed (`b6ada3f`).** The branch computed the intercept as `PREFILL_INTERCEPT_BASE_MS * gpu_required_count` at both call sites, which inflated time-to-first-token up to 32× on a large MoE. The branch's own comment stated the contradiction in one line: `# fixed overhead per request (ms); scaled by gpu_required_count`. The shared expression is now extracted into `prefill_latency()`, the GPU scaling is removed, and `gpu_required_count` is dropped from both asset signatures.
 
+**CLEER's estimates narrow the range.** CLEER's method is structurally EcoLogits' Path B: the ratio of input-token to output-token energy is *(prefill seconds per input token) × (output tokens per second)*. The difference is the source of the first factor. CLEER regresses TTFT against prompt length for each model, while Impact'IA scales a single Mistral-7B anchor by median TTFT. Its technical report (figure 11) gives per-token accelerator energy for three models:
+
+| Model | Basis | Wh per output token | Wh per input token | Input ÷ output |
+|-------|-------|--------------------:|-------------------:|---------------:|
+| Kimi K3 | Measured, B300 EP8, batch 384 | 2.41 × 10⁻⁴ | 1.33 × 10⁻⁵ | **5.5%** |
+| Gemini 3.7 Flash | TPU calibration | 4.53 × 10⁻⁵ | 2.39 × 10⁻⁶ | **5.3%** |
+| Claude Sonnet 4.5 | Proxy estimate | 1.05 × 10⁻⁴ | 3.69 × 10⁻⁶ | **3.5%** |
+| *EcoLogits, Sonnet 4.5* | Path B / Path A | | | *0.7% / 15–25%* |
+| *Watershed* | Asserted | | | *33%* |
+
+CLEER's 3.5–5.5% sits inside EcoLogits' range but 3–7× below Path A's bounds and 5–8× above Path B, and it rules out Watershed's 1:3 outright. One bias runs in EcoLogits' favour: CLEER prices prefill at *mean* serving power, which Annex B measures at 44–59% of TDP, whereas prefill is compute-bound and runs near peak. Correcting for that could roughly double CLEER's input energy, to ~7–11%, which is still below Path A's lower bound. **Path A's 0.15–0.25 is the part of the branch that the evidence does not support.**
+
 ### 3.2 In-DC network gear (Gap #2)
 
 EcoLogits has no network gear model. Impact'IA adds one for inference:
@@ -215,6 +271,8 @@ I_batiment_emb = (E_GPU + E_server + E_réseau) × FE_batiment
 
 **The factor changed at open-sourcing.** The guide prints 0.046 kgCO₂e/kWh in the glossary and 0.0408 in the RAG section, both sourced to "RCP Cloud" — not publicly retrievable. The workbook uses **0.01 kgCO₂e/kWh**, sourced to **Hubblo (RCP ADEME)**. That is 4.6× lower and independently checkable. The internal 0.046 / 0.0408 discrepancy is therefore moot, but anyone quoting the published guide is now 4.6× high on this term.
 
+**CLEER corroborates the workbook value independently.** It applies 7 gCO₂e/kWh of *facility* energy, from Google's TPU life-cycle assessment. At its PUE of 1.45 that is 10.2 g per kWh of *IT* energy, the basis Impact'IA uses — within 2% of Hubblo's 10 g, from an unrelated source. The building term is now the best-corroborated factor EcoLogits lacks.
+
 ### 3.4 Embodied hardware — four estimates of the same accelerator
 
 This is where the frameworks diverge most, and where the previous revision's headline recommendation was wrong.
@@ -226,18 +284,28 @@ This is where the frameworks diverge most, and where the previous revision's hea
 | Boavizta | 575 | Live BoaviztAPI GPU component |
 | ResilioDB (Impact'IA) | 366.54 | Now readable in the open-sourced workbook |
 | ADEME (EcoLogits) | 273 | Lees-Perasso et al. Table 44, incl. distribution and EOL |
-| NVIDIA (derived, Watershed) | 164 | 1,312 kgCO₂e HGX baseboard ÷ 8, imec background data |
+| NVIDIA (derived, Watershed and CLEER) | 164 | 1,312 kgCO₂e HGX baseboard ÷ 8, imec background data |
 
 A **3.5× spread for identical hardware**, driven by fab-emission background databases rather than by hardware or boundary differences. No framework in this comparison propagates the resulting uncertainty.
 
 **Per populated 8-GPU node:**
 
-| Framework | GPU × 8 | Server | Total |
-|-----------|---------|--------|-------|
-| EcoLogits | 273 × 8 = 2,184 | 5,700 | **7,884** |
-| Impact'IA (ResilioDB) | 366.54 × 8 = 2,932 | 3,952.3 | **6,885** |
+| Framework | GPU × 8 | Server | Total | ÷ EcoLogits |
+|-----------|---------|--------|-------|------------:|
+| EcoLogits | 273 × 8 = 2,184 | 5,700 | **7,884** | 1.00 |
+| *CLEER, host tray added absolutely* | 1,312 | 5,700 | (1,312 + 5,700) × 1.12 = **7,853** | *1.00* |
+| Impact'IA (ResilioDB) | 366.54 × 8 = 2,932 | 3,952.3 | **6,885** | 0.87 |
+| CLEER, as published | 1,312 | ~3,440 (implied) | 1,312 × 3.62 × 1.12 ≈ **5,325** | 0.68 |
+| Watershed | 1,312 | — | **1,312** | 0.17 |
 
-That is 0.87×. An earlier version of this analysis called EcoLogits' server term an outlier by 2.7–4.8×; the previous revision retracted that on the strength of Impact'IA's glossary figure of 7,670 (0.97×). The open-sourced factors narrow the agreement but do not overturn the retraction — **two independently-sourced LCAs land within 15% of each other, and both sit roughly 4× above Watershed's vendor-PCF-derived figure.** Watershed is the anchor that looks unusual, not EcoLogits.
+Impact'IA's total is 0.87× EcoLogits'. An earlier version of this analysis called EcoLogits' server term an outlier by 2.7–4.8×; the previous revision retracted that on the strength of Impact'IA's glossary figure of 7,670 (0.97×). The open-sourced factors narrow the agreement but do not overturn the retraction — **two independently-sourced LCAs land within 15% of each other, and both sit 5–6× above Watershed's vendor-PCF-derived figure.** Watershed is the anchor that looks unusual, not EcoLogits.
+
+**CLEER explains why.** It starts from the same NVIDIA baseboard figure as Watershed, then adds the host tray using **EcoLogits' own host share**: 72.4% of the machine, cited as "Boavizta/EcoLogits 8 × A100 server". The value matches (5,700 ÷ 7,884 = 72.3%), but the label is wrong, because EcoLogits' reference is the 8×H100 `p5.48xlarge`. The choice that matters is applying the share as a *ratio* (×3.62) to NVIDIA's low GPU figure, rather than adding Boavizta's 5,700 kg as an absolute. As a ratio, the host tray shrinks to ~3,440 kg. Added absolutely, CLEER would land at 7,853 kg, within 0.4% of EcoLogits. Two conclusions follow:
+
+1. **Watershed's outlier is a missing host tray, not a low GPU value.** CLEER uses the same GPU number and lands 4× higher just by adding the host.
+2. **The remaining CLEER–EcoLogits gap is a method choice, not a data disagreement.** Scaling a ratio from one LCA onto a GPU value from another carries the second database's lower fab background into the host tray, which contains no GPU silicon at all. Adding the host tray absolutely keeps the two sources independent.
+
+CLEER converts the machine total into an intensity per accelerator kWh: `I_emb = M / (L × 8,760 × P̄_acc)`. With a 3-year life and 2.24 kW (40% of the 5.6 kW tray TDP), that gives 90 g/kWh. The 40% happens to equal Greenly's load factor, but it is below CLEER's own Annex B measurement of 44–59% active-serving power. The choice is defensible because the denominator should include idle hours, but it is not the measured figure.
 
 The actionable conclusion is not to change a constant. It is that the interval is real, large, and unpropagated — and EcoLogits already has `RangeValue`.
 
@@ -259,6 +327,33 @@ Two further figures from the same deck: the training share of total impact has a
 
 > **One claim in that deck does not hold.** Its scope table marks EcoLogits ✗ for non-GPU server components, while Impact'IA's own factor library cites "Ecologits v0.9" as the source for its 1.2 kW non-GPU server power. The deck imports the value from the tool it marks as lacking it. The building and app-front rows of that table are fair; this one is not.
 
+### 3.6 Operational energy — CLEER against EcoLogits
+
+This is the first comparison in this document between EcoLogits and an independent engine built on new measurements. Claude Sonnet 4.5 is the overlap: it is in EcoLogits' repository, and CLEER rates its estimate at 0.917 confidence, its "strong" band. Figures are **GPU or accelerator energy only**, before host, idle and PUE, from `compute_llm_impacts_dag()` on this branch at the repository's parameter bounds (440B total, 44–132B active, TPS 32.2, TTFT 1.33 s, 16 GPUs):
+
+| Workload | EcoLogits GPU energy | CLEER accelerator energy | EcoLogits ÷ CLEER |
+|----------|---------------------:|-------------------------:|------------------:|
+| Sonnet 4.5, 1,000 output tokens | 1.05–1.85 Wh | 0.105 Wh | **10–18×** |
+| Gemini 2.0 Flash, 300 in / 1,000 out | 1.05–1.99 Wh | 0.14 Wh (Google disclosure) | **7.5–14×** |
+
+The second row is the stronger check, because the reference is Google's own measured accelerator figure for a median Gemini prompt (Elsworth et al.), not a CLEER estimate. Two caveats apply. The 300/1,000 token split is CLEER's assumption, and Google does not publish one. And EcoLogits gives Gemini 2.0 Flash exactly the same parameter range as Sonnet 4.5, which looks like a placeholder. Even if the median prompt had a third of the assumed output, EcoLogits would still be at least 2.5× high.
+
+**This retires the "operational energy agrees well" finding** in §6. That agreement was between EcoLogits' ML.ENERGY regression and Watershed's Luccioni-derived defaults — both built on older A100- and H100-era measurements — and Watershed's hyperscaler default (0.96 Wh/1k) is itself 5–9× CLEER's Sonnet figure, depending on whether its intensity is read as including the host. Oviedo's ~25% validation of ML.ENERGY confirms the regression against its own data; it says nothing about current production serving.
+
+**Likely drivers, not yet decomposed:**
+
+| Driver | EcoLogits | CLEER |
+|--------|-----------|-------|
+| Hardware generation | Regression fitted on H100 | B200/B300 for 2025+ models; H200 assumed earlier |
+| GPU count | Memory sizing at 16-bit weights, rounded up to a power of two: 16 GPUs here | Measured expert-parallel configurations, EP1–EP8 |
+| Batch | Fixed at 64 | Inverted from observed TPS, measured range 32–512 |
+| Model size | Shared placeholder range for unrelated models | kNN on capability, context and launch date, validated ~85% |
+| Multiplier structure | Per-GPU energy per token × GPU count | Total node power ÷ throughput |
+
+The last row deserves checking first. If ML.ENERGY's per-token energy was recorded per *deployment* rather than per GPU, multiplying it by a memory-derived GPU count would double-count — and 16× alone would cover most of the gap. That is a hypothesis, not a finding, and it can be settled directly against the ML.ENERGY data.
+
+**SNCF's comparison sits on top of this.** Impact'IA reads 2.5× EcoLogits on electricity (§3.5), and its operational core imports EcoLogits' regression. If CLEER is right, the frameworks that agree with one another are agreeing on a number an order of magnitude too high for frontier closed models on current hardware.
+
 ---
 
 ## 4. Indicator reconciliation
@@ -270,7 +365,7 @@ Two further figures from the same deck: the training share of total impact has a
 | **ADPe** (abiotic depletion, elements) | kgSbeq | Impact'IA: "trop forte complexification"; limited eco-design levers |
 | **PE** (primary energy) | MJ | Same justification |
 
-ecoact-responsible-ai reports both, because it inherits them from EcoLogits.
+ecoact-responsible-ai reports both, because it inherits them from EcoLogits. CLEER reports only energy and GWP — not even water. Its CSV carries `water_onsite_l` and `water_offsite_l` columns that are absent from the schema and zero in every row.
 
 ### 4.2 Water — two incompatible indicators
 
@@ -290,7 +385,11 @@ A direct, unreconciled conflict between two 2025–26 standards. ISO/IEC 21031:2
 
 Greenly is the most explicit of the sources on this point, and lands on the same side as EcoLogits. It applies location-based accounting *"even though cloud providers subscribe to numerous renewable energy contracts,"* on the grounds that it is **more representative of the real physical impact on the grid** and keeps consistency with the rest of its factor library. That is a useful citation: a commercial platform with a direct commercial incentive to report flattering numbers declining to use its clients' providers' PPAs.
 
-The implication is unchanged — the basis must be an explicit, labelled parameter, never a silent default and never replacing location-based.
+CLEER independently reads the standards the same way. Its alignment annex classifies SCI for AI as location-based and L.1801 as "market-based prioritized" — the conflict this section describes — and it resolves it as Watershed does: location-based primary, with market-based reported alongside but set equal to location-based unless instruments are attributable to the specific capacity used.
+
+**Its dashboard does not use its own default grid factor.** All 306 rows of the published dataset compute operational carbon at exactly **640 gCO₂e/kWh**. That is the behind-the-meter gas *override*, which the method reserves for providers with documented exposure. It is applied uniformly to all 51 models, including Google's TPU-served Gemini. The method's US default of 410 g would make every operational figure 36% lower. `meta.json` compounds this by advertising **730 g** and the superseded `-0826` engine and method versions, while the numbers reproduce the 0926 factors exactly.
+
+The implication is unchanged — the basis must be an explicit, labelled parameter, never a silent default and never replacing location-based. CLEER adds a second lesson: the grid factor needs to be labelled at the same level of detail, because the rung chosen moves results by 1.56×.
 
 ### 4.4 Functional units
 
@@ -301,9 +400,10 @@ The implication is unchanged — the basis must be an explicit, labelled paramet
 | SCI for AI | Intensity per functional unit (two scores) |
 | ecoact-responsible-ai | Project-month, plus `sci_per_token` |
 | Impact'IA | Project-year |
+| CLEER | Per token internally; per "session" of six undisclosed workloads in the public dataset |
 | L.1801 | Per functional unit, byte-based examples |
 
-Three of these want per-token intensity and EcoLogits reports per request. ecoact-responsible-ai already hand-rolls the conversion, which is evidence the helper belongs upstream.
+Four of these want per-token intensity and EcoLogits reports per request. CLEER computes per token but withholds it from the public release. ecoact-responsible-ai already hand-rolls the conversion, which is evidence the helper belongs upstream.
 
 ### 4.5 Spend-based estimation — three distinct designs
 
@@ -323,7 +423,7 @@ For EcoLogits the conclusion is unchanged and now better supported: a measuremen
 
 ## 5. Verified corrections
 
-Findings from five source-verification passes, one adversarial fact-check, and one pass against the Impact'IA workbook. Grouped by owner, including this document's own errors.
+Findings from five source-verification passes, one adversarial fact-check, one pass against the Impact'IA workbook, and one pass against CLEER's documents and dataset. Grouped by owner, including this document's own errors.
 
 ### 5.1 Against Impact'IA
 
@@ -370,6 +470,8 @@ Findings from five source-verification passes, one adversarial fact-check, and o
 
 | Claim | Finding |
 |-------|---------|
+| Operational energy agrees well across frameworks; embodied is where divergence lives (previous §6) | **Retracted.** The agreement was between EcoLogits and Watershed, two sources resting on older H100-era measurements. CLEER, the first engine built on current-hardware measurements, puts EcoLogits 10–18× high for Claude Sonnet 4.5, and Google's own Gemini disclosure puts it 7.5–14× high. Operational energy is now the larger divergence. See §3.6. |
+| EcoLogits and Impact'IA sit "roughly 4×" above Watershed's embodied node figure | 5–6×: 7,884 and 6,885 against 1,312. |
 | SCI for AI forbids market-based in its own text, ratified 17 Dec 2025 | The Exclusions clause exists only on the `dev` branch. The prohibition is real and normative but comes from ISO/IEC 21031:2024 Clause 12. The ratification claim is unverified — the repo's own status files say pre-draft. `main` also gives `SCI = C / R`. |
 | L.1801 mandates separate training/inference in Appendix III; units are per image and per second of video | The mandate is normative clause 8.1.6; all L.1801 appendices are informative. Units are byte-based examples; per-image and per-second are SCI for AI's units, conflated. Only climate change is a mandatory impact category. |
 | Google reduced per-prompt energy 47-fold year-over-year | 47× is Scope 2 **market-based** emissions. Energy fell 33×; total emissions 44×. Quoting 47× as efficiency overstates the measured improvement by ~40%, and it is the figure most flattered by procurement. |
@@ -387,6 +489,19 @@ Findings from five source-verification passes, one adversarial fact-check, and o
 
 In fairness, Greenly never claims to model AI, and API-based LLM usage arrives as vendor spend rather than cloud billing, landing elsewhere in an inventory. The blindness bites specifically on **self-hosted inference and fine-tuning on cloud GPU instances** — which is precisely the deployment an organisation choosing self-hosting for data-sovereignty reasons will have.
 
+### 5.7 Against CLEER
+
+| Claim | Finding |
+|-------|---------|
+| Dashboard scenario is "behind-the-meter gas", 730 gCO₂e/kWh (`meta.json`) | **Every row is computed at 640 g**, the method's behind-the-meter override, applied to all 51 models, including Google's TPU-served ones. The method reserves that rung for providers with documented exposure; its default of 410 g would make operational carbon 36% lower. `meta.json` also names the `-0826` engine and method while the data reproduces the 0926 factors exactly, and it counts 52 models (36 closed) where the data has 51 (35). |
+| Host-tray share of 72.4% from the "Boavizta/EcoLogits 8 × A100 server" | The value is right (EcoLogits: 5,700 ÷ 7,884 = 72.3%), but the reference server is the 8×H100 `p5.48xlarge`. Applying it as a ratio to NVIDIA's 1,312 kg shrinks the host tray to ~3,440 kg against Boavizta's absolute 5,700. This accounts for essentially the whole gap to EcoLogits' 7,884 (§3.4). |
+| Gemini calibration "conservatively" assumes 300 input and 1,000 output tokens | It is not conservative for a per-token factor. Spreading Google's fixed 0.14 Wh over more tokens lowers the per-token intensity, so a long assumed prompt is the *optimistic* choice. It would be conservative only for a per-prompt figure, which is not what the dashboard derives from it. |
+| Input-token energy uses mean serving power | Prefill is compute-bound and runs near peak power, while Annex B puts mean active-serving power at 44–59% of TDP. Input energy is therefore biased low by up to ~2×. The direction is stated in neither document. |
+| Price is rejected as a size proxy | Correctly, with evidence (~85% leave-one-out accuracy without it). But cached-input energy is then set from the provider's *price* ratio (0.10–0.50 of the input price). Using price is reasonable where nothing better exists, but the report argues against it for model size and does not address the inconsistency. |
+| Development share "consistent with Watershed's 32–56%" | That range is anchored on the largest of Meta's three incompatible Llama 3.3 figures (§5.2), so it cannot corroborate anything. CLEER's own 58% stands on its own basis — Epoch's 1.52 and SemiAnalysis's 60/40 — and does not need it. |
+| "An open, research-based approach" (launch page) | The method and code are open, but the public dataset deliberately excludes per-token intensities, as the schema states, and the token counts behind its workloads. Per-configuration benchmark data needs a data-use agreement, and per-model factors are sold separately as CLEER Feed. Every number an inventory or library would need is outside the open release. |
+| The technical report says the carbon method is "forthcoming" | Both were published on 29 Sep 2026. A stale line, but it hides the dependency between the two documents. |
+
 ---
 
 ## 6. What checked out
@@ -402,9 +517,13 @@ Verification is only useful if it can also confirm.
 | Watershed Activity Tier defaults | `EI_in`/`EI_out` 0.32/0.70 and 0.96/2.1, PUE 1.10/1.56, `E_emb` 0.017/0.025, `E_train` 0.1/0.5 all verified exact against Table 2. |
 | Watershed FinCo case arithmetic | 13.4 / 9.1 / 5.4 & 3.7 / 4.5 & 3.2 tCO₂e all reproduce, plus the $100k and 13,200/4,400 MTok inputs. |
 | Watershed cites neither EcoLogits nor L.1801 | Zero hits for EcoLogits, Boavizta, GenAI Impact, ITU, L.1801 or ETSI across the full 43-page text. |
-| Refrigerants absent from every AI framework | Verified by source search: zero occurrences of refrigerant, coolant or R-134a terms in EcoLogits, and zero in the ecoact-responsible-ai repository. Not modelled by Impact'IA, Watershed or SCI for AI either. Greenly is the only framework here that models it. |
+| Refrigerants absent from every AI framework | Verified by source search: zero occurrences of refrigerant, coolant or R-134a terms in EcoLogits, in the ecoact-responsible-ai repository, or in either CLEER document. Not modelled by Impact'IA, Watershed or SCI for AI either. Greenly is the only framework here that models it. |
+| CLEER dataset reproduces its method exactly | All 306 rows: facility ÷ accelerator energy ×2.392 (GPU) and ×2.281 (TPU); embodied 90 and 145 g per accelerator kWh; construction 7.0 g per facility kWh; components sum to totals. The arithmetic is sound; only the scenario label is wrong (§5.7). |
+| Building factor: two unrelated sources agree | CLEER's 7 g/kWh of facility energy is 10.2 g/kWh of IT energy at PUE 1.45, against Impact'IA's 10 g (Hubblo). Within 2%. |
+| CLEER's PUE attribution to Watershed | Fair. Watershed's Table 2 gives 1.10/1.56, but its detailed FinCo case uses 1.45 from LBNL — the figure CLEER cites. |
+| CLEER's uncertainty convention | Statistical terms summed with perfect positive correlation, which is the same conservative choice EcoLogits makes implicitly with `RangeValue` interval arithmetic. |
 | ecoact-responsible-ai does not tier data transfer | Verified in `app/seeding/network_transfer_parameters.py`: a single `fiber_fr` factor at 0.00124 kgCO₂e/GB. The inter-region / intra-region split exists only in Greenly. |
-| Impact'IA operational energy vs Watershed | Watershed's 0.96 Wh/1k output tokens sits between EcoLogits' dense-70B (0.548) and MoE 37B/671B (3.316) cases. Operational energy agrees well across frameworks; embodied is where divergence lives. |
+| EcoLogits operational energy vs Watershed | Watershed's 0.96 Wh/1k output tokens sits between EcoLogits' dense-70B (0.548) and MoE 37B/671B (3.316) cases. The arithmetic holds, but the earlier conclusion drawn from it — that operational energy agrees across frameworks — is retracted (§3.6, §5.5). |
 
 ---
 
@@ -414,9 +533,9 @@ These are not errors. They are legitimate disagreements between documents built 
 
 | Axis | Positions taken | Implication |
 |------|----------------|-------------|
-| **Training emissions** | Amortise into per-token (Impact'IA) · separate per-token line item (Watershed) · keep out of the consumer's score (SCI for AI) · exclude and say so (ecoact-RAI) · production-stage LCA with continual learning reported separately (L.1801) | Keep training separable and separately labelled. Never fold it into an operational per-token figure. |
-| **Electricity basis** | Forbidden (ISO/IEC 21031 + SCI for AI) · required as dual reporting (Watershed, GHG Protocol) · *preferred* (L.1801 8.1.3.2 NOTE 4) · location-only in both implementations | Explicit labelled parameter. Location-based stays the default and is never replaced. A direct, unreconciled conflict between two 2025–26 standards. |
-| **Attribution framing** | Marginal (Impact'IA, EcoLogits, ecoact-RAI) · average including idle and reserved capacity (Watershed, Google) | Expose the framing rather than switching. Elsworth's measured component split caps the difference at ~1.72×, not the factor of 10 often claimed. |
+| **Training emissions** | Amortise into per-token (Impact'IA) · separate per-token line item (Watershed) · keep out of the consumer's score (SCI for AI) · exclude and say so (ecoact-RAI) · production-stage LCA with continual learning reported separately (L.1801) · **allocate the provider's whole development compute to the period by token share (CLEER)** | Keep training separable and separately labelled. Never fold it into an operational per-token figure. CLEER shows the *size* is a framing choice too: amortising a model over 10¹⁵–10¹⁶ lifetime tokens makes training small, while period allocation of all R&D and training at d = 1.5 makes it 58% of the inventory. Both are defensible. A reported share means nothing without the framing. |
+| **Electricity basis** | Forbidden (ISO/IEC 21031 + SCI for AI) · required as dual reporting (Watershed, GHG Protocol) · *preferred* (L.1801 8.1.3.2 NOTE 4) · location-primary with market set equal unless attributable (CLEER) · location-only in the implementations | Explicit labelled parameter. Location-based stays the default and is never replaced. A direct, unreconciled conflict between two 2025–26 standards, which CLEER's alignment annex independently records. |
+| **Attribution framing** | Marginal (Impact'IA, EcoLogits, ecoact-RAI) · average including idle and reserved capacity (Watershed, Google, CLEER at ×1.10) | Expose the framing rather than switching. Elsworth's measured component split caps the difference at ~1.72×, not the factor of 10 often claimed. |
 
 ---
 
@@ -424,34 +543,50 @@ These are not errors. They are legitimate disagreements between documents built 
 
 | Capability | EcoLogits v0.11.1 | Others |
 |-----------|-------------------|--------|
-| Open, tested, versioned implementation | Yes (MIT) | Impact'IA: workbook only. Watershed and SCI: none. ecoact-RAI: yes, but built on EcoLogits |
+| Open, tested, versioned implementation | Yes (MIT) | Impact'IA: workbook only. Watershed and SCI: none. ecoact-RAI: yes, but built on EcoLogits. CLEER: dashboard code only; the per-token factors are withheld |
+| Per-token factors anyone can use | Yes, for every catalogue model | CLEER: commercial (CLEER Feed); public data is per-session and non-commercial |
 | Runtime SDK instrumentation | 7 providers | None |
-| Model repository | 344 LLM + 17 video | Impact'IA: 33 models, 4 providers |
-| Interval arithmetic (`RangeValue`) | Yes | None — all point estimates |
-| Per-country electricity mixes | Yes (Our World in Data) | Impact'IA: world average + per-provider |
-| Image / video generation | Yes | Impact'IA: explicitly deferred |
+| Model repository | 344 LLM + 17 video | Impact'IA: 33 models, 4 providers. CLEER: 51 models |
+| Interval arithmetic (`RangeValue`) | Yes | CLEER: statistical and systematic tracks. Others: point estimates |
+| Per-country electricity mixes | Yes (Our World in Data) | Impact'IA: world average + per-provider. CLEER: region → fleet → US default hierarchy |
+| Image / video generation | Yes | Impact'IA: explicitly deferred. CLEER: text only |
 | ADPe + PE indicators | Yes | Only via ecoact-RAI, inherited |
+| Water | Yes (WCF) | Impact'IA: AWARE. CLEER: none |
 | OpenTelemetry export | Yes | None |
+
+### 8.1 What CLEER has that EcoLogits lacks
+
+| Capability | CLEER | EcoLogits |
+|-----------|-------|-----------|
+| Energy grounded in current-hardware measurement | 2,400+ runs on B300/B200/H200, EP1–EP8, batch 32–512 | One regression fitted on H100 at batch 64 |
+| Closed-model size estimation | kNN on capability, context, launch date; ~85% leave-one-out | Per-entry ranges, some shared across unrelated models |
+| Per-model prefill slope | Regressed TTFT against prompt length | Single Mistral-7B anchor scaled by median TTFT |
+| Cached-token energy | Modelled | Not modelled (§9 item 8) |
+| Idle and host from metered data | ×1.10 and ×1.50, sourced | Idle excluded; host from a constant 1.2 kW per 8-GPU node |
+| TPU path | Monte Carlo anchored on Google's disclosure | GPU-only hardware model |
+| Building embodied | 7 g/kWh facility | No embodied term; the facility appears only through PUE |
+| Quantified exclusions | Storage, WAN, end-of-life, each sized against a cut-off | Exclusions stated, not sized |
 
 ---
 
 ## 9. Integration roadmap
 
-Reordered after the workbook pass. A merge-blocking bug on an in-flight branch outranks everything except free documentation fixes, and two new items come from watching how a real consumer works around gaps in the library.
+Reordered after the CLEER pass. The prefill bug is fixed; the first open item is now a test of EcoLogits' central energy figure, which outranks every boundary extension because every other term multiplies it.
 
 | Priority | Gap | Raised by | Implementation sketch |
 |----------|-----|-----------|----------------------|
 | **0 — Free** | Three stale documentation items | Verification | The curl that now double-counts GPUs; the blog naming the superseded GPU source; the Mistral comparison stale by 3.6×. All quotable, all currently wrong. |
 | **1 — Bug** | ~~Prefill intercept scaled by GPU count~~ | Impact'IA workbook | **Done (`b6ada3f`).** Dropped `× gpu_required_count`, extracted `prefill_latency()`. |
-| **2 — High** | Propagate embodied uncertainty as a `RangeValue` | Verification | 3.5× spread across NVIDIA 164 / ADEME 273 / ResilioDB 366.5 / Boavizta 575 for the same H100. No framework propagates it; EcoLogits already has the machinery. |
-| **3 — Review** | Input-token prefill energy | Impact'IA + Watershed | `feat/prefill-energy-dag` is now correct. The remaining work is review and merge. |
-| **4 — Medium** | Machine-readable boundary declaration | L.1801 + SCI for AI | Stages in/out, functional unit, electricity basis, embodied source. L.1801 clause 8.1.6 requires it; EcoLogits has all the inputs. Buys conformance with two standards at once. |
-| **5 — Medium** | Additive market-based GWP | Watershed + L.1801 | Optional, never default, never replacing location-based, labelled so an SCI consumer discards it and an L.1801 practitioner prefers it. Would also unblock ecoact-RAI. |
-| **6 — Medium** | kgCO₂e/MTok normalisation helper | Watershed + SCI for AI | Both use per-token intensity; EcoLogits reports per request. ecoact-RAI already hand-rolls this as `sci_per_token`. |
-| **7 — Medium** | First-class cached-token handling | ecoact-RAI + Watershed | ecoact applies a 1/6 weight on one path and 0 on another for want of a library primitive. Folds into `feat/KV-cache-impacts`, currently 109 commits behind `main`. |
-| **8 — Medium** | Selectable marginal vs average basis | Watershed | Optional `capacity_factor`, default `None` = current marginal behaviour. |
-| **8b — Low** | Refrigerant leakage term | Greenly | The only stage in the matrix that exactly one of seven frameworks models. An optional g/MWh factor on `request_energy`, following ADEME × ARCEP, with a refrigerant selector rather than hard-coding R-134a. Small term, but it is a genuine boundary hole rather than a precision question. |
-| **9 — Research** | Training as a separate line item | All five | `RangeValue` denominator 10¹⁴–10¹⁶. Urgency downgraded: correcting Watershed's inputs makes this a small term for widely deployed models, and SNCF measures a 13% median share. |
+| **2 — Critical** | Reconcile GPU energy against CLEER and Google | CLEER | EcoLogits is 10–18× CLEER on Sonnet 4.5 and 7.5–14× Google's Gemini disclosure (§3.6). First check whether ML.ENERGY's per-token energy is per GPU or per deployment, since the ×16 GPU-count multiplier alone would explain most of it. Then test batch and hardware generation. CLEER's 16 directly measured open models are the cleanest benchmark set available, but the public data gives per-session totals with the token counts withheld. A per-token comparison needs the report's figures or a data-use agreement. |
+| **3 — High** | Propagate embodied uncertainty as a `RangeValue` | Verification + CLEER | 3.5× spread across NVIDIA 164 / ADEME 273 / ResilioDB 366.5 / Boavizta 575 for the same H100. Keep the host tray **absolute** — CLEER shows that applying it as a ratio carries the GPU database's background into the host and cuts the node total by a third. |
+| **4 — Review** | Input-token prefill energy | Impact'IA + Watershed + CLEER | `feat/prefill-energy-dag` is correct, but CLEER's 3.5–5.5% input-to-output ratio sits well below Path A's 0.15–0.25. Lower Path A to ~0.04–0.11 (CLEER, then CLEER doubled for peak prefill power) before merge, or drop Path A and keep Path B as the low bound. |
+| **5 — Medium** | Machine-readable boundary declaration | L.1801 + SCI for AI | Stages in/out, functional unit, electricity basis, grid rung, embodied source. L.1801 clause 8.1.6 requires it; EcoLogits has all the inputs. CLEER's 640-vs-730 label mismatch shows why the grid rung belongs in it. |
+| **6 — Medium** | Additive market-based GWP | Watershed + L.1801 | Optional, never default, never replacing location-based, labelled so an SCI consumer discards it and an L.1801 practitioner prefers it. Would also unblock ecoact-RAI. |
+| **7 — Medium** | kgCO₂e/MTok normalisation helper | Watershed + SCI for AI | Both use per-token intensity; EcoLogits reports per request. ecoact-RAI already hand-rolls this as `sci_per_token`. It is also the open counterpart to the factor CLEER sells. |
+| **8 — Medium** | First-class cached-token handling | ecoact-RAI + Watershed + CLEER | ecoact applies a 1/6 weight on one path and 0 on another for want of a library primitive; CLEER uses the provider's cached-price ratio, 0.10–0.50. Folds into `feat/KV-cache-impacts`, currently 109 commits behind `main`. |
+| **9 — Medium** | Selectable marginal vs average basis | Watershed + CLEER | Optional `capacity_factor`, default `None` = current marginal behaviour. CLEER's sourced ×1.10 is a ready default for the average option. |
+| **9b — Low** | Refrigerant leakage term | Greenly | The only stage in the matrix that exactly one of eight frameworks models. An optional g/MWh factor on `request_energy`, following ADEME × ARCEP, with a refrigerant selector rather than hard-coding R-134a. Small term, but it is a genuine boundary hole rather than a precision question. |
+| **10 — Research** | Training as a separate line item | All six | `RangeValue` denominator 10¹⁴–10¹⁶ under lifetime amortisation, where correcting Watershed's inputs makes training small and SNCF measures a 13% median. CLEER's period allocation makes it 58%. Support both framings and label which one is used, rather than picking. |
 | **Rejected** | Spend Tier fallback | Watershed | Overestimates 2.5–3.6×. If a spend path is ever wanted, ecoact's pricing-inversion design is the right one — but it belongs in an inventory tool, not the library. |
 
 ### 9.1 Into BoaviztAPI
@@ -473,28 +608,31 @@ Reordered after the workbook pass. A merge-blocking bug on an in-flight branch o
 
 | Stage | Justification |
 |-------|---------------|
-| End-user terminal | Impact'IA, Watershed and EcoLogits independently excluded it. SCI for AI reverses this, and ecoact-RAI models it at the inventory layer — which is the right place. |
-| External network (WAN) | ~4% share and outside project scope in most methodologies. Note, though, that Greenly puts public-Internet egress at ~40× inter-region intensity, so a flat factor (as in ecoact-RAI) is the wrong shape if this is ever revisited at the inventory layer. |
+| End-user terminal | Impact'IA, Watershed, CLEER and EcoLogits independently excluded it. SCI for AI reverses this, and ecoact-RAI models it at the inventory layer — which is the right place. |
+| External network (WAN) | ~4% share and outside project scope in most methodologies. CLEER sizes it lower still, at 0.43% (0.17% on a second basis). Note, though, that Greenly puts public-Internet egress at ~40× inter-region intensity, so a flat factor (as in ecoact-RAI) is the wrong shape if this is ever revisited at the inventory layer. |
 | Data annotation labour | <0.1% share, not hardware-related. |
 
 ---
 
-## 10. Positioning: five layers, not five competitors
+## 10. Positioning: layers, and now a second engine
 
 | Framework | Question it answers | Granularity | Standing |
 |-----------|--------------------|-------------|----------|
 | **Impact'IA** | Footprint of this AI project, end to end? | Project-year | Widest modelled coverage of the sources. Now public under CC-BY-NC-SA. Held back by ResilioDB factors that cannot be independently checked, and by inconsistencies the open release did not fix. |
-| **EcoLogits** | Footprint of this request? | Per request | **The engine.** The only general-purpose implementation. Inference-only; image and audio on unmerged branches; embodied uncertainty not propagated. |
+| **EcoLogits** | Footprint of this request? | Per request | **The open engine.** The only general-purpose implementation with usable per-token factors. Inference-only; image and audio on unmerged branches; embodied uncertainty not propagated; operational energy 10–18× above the only current-hardware benchmark. |
+| **CLEER** | Energy and emissions of this closed model, per token? | Per token (sold); per session (public) | **The measured engine.** The strongest empirical basis of any source here, and a complete, sized accounting chain. Text only, energy and GWP only. Per-token factors are commercial, and the dashboard's scenario is mislabelled. |
 | **Watershed** | What goes in this company's Scope 3 inventory? | Reporting-entity-year | Boundary discipline, tiering, and the only concrete provider-disclosure schema. No implementation, two global constants, several unsupported citations. |
 | **SCI for AI** | What makes a reported score conformant? | Intensity per functional unit | The only source with `shall`/`should`/`may`. Widest specified boundary. Ratified text thinner than the `dev` branch usually quoted; drops the stage where retraining lives. |
 | **ecoact-responsible-ai** | What did this organisation's AI actually cost, this month? | Project-month | A production instance of the corporate-inventory layer, orchestrating EcoLogits and BoaviztAPI. Location-based only; training excluded; several documented modules unimplemented. |
 | **Greenly (Cloud)** | What did this organisation's cloud bill cost the climate? | Reporting-entity-month, by service and country | Not an AI layer at all — the incumbent it would have to displace. Strong on billing-derived physical data, refrigerants and tiered transfer; structurally unable to see a GPU. |
 
-**Greenly defines the alternative.** The four AI frameworks argue about how precisely to model an accelerator. Greenly is what an organisation gets *today* if it does not adopt any of them: a rigorous, well-sourced, location-based cloud inventory that resolves by service and by country, and that treats an H100 as a handful of vCPU-hours. The gap between the two is not a modelling refinement, it is a missing component.
+**Greenly defines the alternative.** The AI frameworks argue about how precisely to model an accelerator. Greenly is what an organisation gets *today* if it does not adopt any of them: a rigorous, well-sourced, location-based cloud inventory that resolves by service and by country, and that treats an H100 as a handful of vCPU-hours. The gap between the two is not a modelling refinement, it is a missing component.
 
-**The most actionable finding remains a positioning problem, not an engineering one.** Watershed's Activity Tier needs per-model energy intensities it cannot supply. Impact'IA needs a per-request engine and imports EcoLogits' constants to get one. An SCI Consumer score needs something to compute O and M per token. EcoLogits does all of this and appears in the G7 catalogue of 13 initiatives — and is cited nowhere in the Watershed paper.
+**The positioning problem has been resolved, but not in EcoLogits' favour.** Previous revisions argued that Watershed's Activity Tier needs per-model energy intensities it cannot supply, that EcoLogits supplies exactly that, and that Watershed cites it nowhere. CLEER's accounting document now states that it "follows the overall structure of Watershed's activity-based AI emissions framework, which identifies model-specific energy per token as its principal missing input." At launch, Sustainable AI Group announced a **design partnership with Watershed** to put CLEER's factors into Watershed's activity-based accounting, with a quote from Watershed's Head of Science. Sustainable AI Group also reviewed Watershed's framework before publication. The hole had EcoLogits' shape; CLEER filled it.
 
-The previous revision argued that no one had built the corporate-inventory layer on top of EcoLogits. ecoact-responsible-ai **is** that layer, already in production, and it confirms the thesis rather than refuting it: the layer is buildable, it is being built, and the engine underneath it is EcoLogits.
+**The two engines are complementary, unequally.** CLEER has the stronger empirical basis, and EcoLogits should adopt its evidence, starting with roadmap item 2. EcoLogits has what CLEER withholds: openly usable per-token factors, runtime instrumentation, a 344-model catalogue, multi-criteria indicators, water and image/video. And CLEER already depends on EcoLogits for its host-tray share. For organisations that need a factor they can audit and reuse commercially, EcoLogits remains the only option. Whether it remains a *credible* option depends on closing the 10× gap in §3.6.
+
+**Engines and inventories are now visibly separate markets.** ecoact-responsible-ai is an inventory built on EcoLogits; Watershed is an inventory that will be fed by CLEER. CLEER's scope — third-party closed models only, with self-hosted and fine-tuned models explicitly out — is exactly complementary to Greenly's, which sees only self-hosted cloud and cannot see its GPUs. **Self-hosted GPU inference falls through both.** Of the tools here, only CodeCarbon measures it directly.
 
 ---
 
@@ -507,8 +645,15 @@ The previous revision argued that no one had built the corporate-inventory layer
 | Aubakirova et al., 2025 — State of AI (OpenRouter) | Impact'IA training token estimates |
 | Bistline et al., 2026 — *Estimating GHG Emissions from AI Use* (Watershed) | Watershed framework |
 | d'Orgeval et al., 2026 — LCA of GenAI data centers | Impact'IA training FLOPS approach |
-| Elsworth et al. — Gemini per-prompt measurement | Idle-capacity and attribution framing |
+| Artificial Analysis — throughput and TTFT percentiles, Omniscience index, pricing (snapshot 2026-09) | CLEER projection and closed-model size proxy |
+| Elsworth et al. — Gemini per-prompt measurement | Idle-capacity and attribution framing; CLEER TPU anchor (0.14 Wh) and §3.6 cross-check |
+| EPA eGRID2024 — US average 0.341 kgCO₂e/kWh | CLEER US default grid factor |
 | Epoch AI, 2025 — OpenAI 2024 compute allocation | Impact'IA R&D multiplier |
+| Epoch AI — Anthropic compute spend (1.52); SemiAnalysis — 60/40 split | CLEER development ratio d = 1.5 |
+| Gamazaychikov, Jegham & Luccioni, 2026 — *Closed AI Emissions Calculation* (CAIEC-0926) | CLEER accounting method (§1.6) |
+| Jegham, Koh, Gamazaychikov & Luccioni, 2026 — *CLEER Technical Report* (CLEER-Text-0926) | CLEER energy engine (§1.6, §3.1, §3.6) |
+| Latif et al. — metered 8×H100 node power | CLEER host-energy remainder |
+| LBNL, 2024 — *United States Data Center Energy Usage Report* | PUE 1.45 (Watershed FinCo case, CLEER) |
 | ADEME × ARCEP — European data centres; refrigerant leakage g/MWh; network transfer | Greenly cooling, refrigerants and transfer; Impact'IA switch ratio |
 | Dell R740 — server LCA | Greenly compute and storage embodied basis |
 | GHG Protocol — Scope 2 dual reporting; Scope 3 revision Phase 1 | Electricity basis conflict |
@@ -533,9 +678,11 @@ The previous revision argued that no one had built the corporate-inventory layer
 | PACT Pathfinder Framework v3, April 2025 | Provider disclosure (Watershed cites withdrawn v2) |
 | Patterson et al. — carbon footprint of ML training | Common efficiency claims |
 | ResilioDB (Resilio) | Impact'IA hardware embodied values |
+| Schneider et al., 2025 — Google TPU life-cycle assessment | CLEER TPU embodied and construction factor |
 | SNCF Direction Numérique, 2026-09-10 — *Impact'IA vs Ecologits* | §3.5 measured ratios |
+| Sustainable AI Group, 2026 — CLEER dataset v1, `sustainableaigroup/CLEER` `457c70e` | §4.3 scenario finding, §5.7 |
 | Strubell et al., 2019 — Energy and policy considerations for NLP | Common efficiency claims |
 
 ---
 
-*Analysis against EcoLogits `main` at commit `3d9c4e8` (v0.11.1), with branch state as of 2026-09-24. Quantitative figures produced by running `compute_llm_impacts_dag()` against those defaults, plus live BoaviztAPI queries. Impact'IA claims are checked against the open-source release (`SNCFdevelopers/ImpactIA`, commit `e946ba0`) — guide, calculator workbook and SNCF's own EcoLogits comparison. ecoact-responsible-ai is read from the local working copy at v0.1.18, commit `04ce40d`. SCI for AI clauses are cited by branch because ratification status could not be verified.*
+*Analysis against EcoLogits `main` at commit `3d9c4e8` (v0.11.1), with branch state as of 2026-10-02. Quantitative figures produced by running `compute_llm_impacts_dag()` against those defaults (§3.6 on `feat/prefill-energy-dag` at `879ca33`), plus live BoaviztAPI queries. CLEER is read from its two documents (`CLEER-Tech-Report` and `AI-emissions` repositories), its launch page, and its dataset at commit `457c70e`; per-token values come from the technical report's figure 11, and dataset findings from recomputing all 306 rows. Impact'IA claims are checked against the open-source release (`SNCFdevelopers/ImpactIA`, commit `e946ba0`) — guide, calculator workbook and SNCF's own EcoLogits comparison. ecoact-responsible-ai is read from the local working copy at v0.1.18, commit `04ce40d`. SCI for AI clauses are cited by branch because ratification status could not be verified.*
