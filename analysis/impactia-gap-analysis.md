@@ -29,8 +29,8 @@
 | Area | Change |
 |------|--------|
 | **CLEER added** (§1.6) | Sustainable AI Group's engine and accounting method, released 2026-09-29. Read from both documents, the dataset repository, and the launch page. |
-| **EcoLogits' operational energy is 10–18× above CLEER** (§3.6) | For Claude Sonnet 4.5, EcoLogits gives 1.05–1.85 Wh of GPU energy per 1,000 output tokens; CLEER gives 0.105 Wh. On Google's own 0.14 Wh Gemini disclosure, EcoLogits lands 7.5–14× high. This is now the largest disagreement in the document, and it is on the term every framework models. |
-| **Prefill ranges can be narrowed** (§3.1) | CLEER's per-model estimates put an input token at 3.5–5.5% of an output token's energy. That falls inside EcoLogits' prefill `RangeValue`, but well below its Path A bounds (15–25%), and it rules out Watershed's 33%. |
+| **EcoLogits' operational energy is 10–18× above CLEER** (§3.6) | For Claude Sonnet 4.5, EcoLogits gives 1.05–1.85 Wh of GPU energy per 1,000 output tokens; CLEER gives 0.105 Wh. On Google's own 0.14 Wh Gemini disclosure, EcoLogits lands 7.5–14× high. ML.ENERGY's own current data reaches CLEER's range at high batch on B200. The gap comes from EcoLogits' fixed batch of 64, a per-GPU floor in its fit, and 16-bit GPU sizing — not from a double count, which was tested and ruled out. |
+| **Prefill Path A recalibrated** (§3.1) | CLEER's per-model estimates put an input token at 3.5–5.5% of an output token's energy, well below Path A's original 15–25%, and they rule out Watershed's 33%. The branch's Path A is now 3.5–11%. |
 | **The embodied gap is explained** (§3.4) | CLEER uses NVIDIA's GPU figure (like Watershed) and applies EcoLogits' 72.4% host share *as a ratio*, giving 5,325 kg per machine. Adding the host tray in absolute terms instead gives 7,853 kg, within 0.4% of EcoLogits' 7,884. The method choice, not the data, explains the gap. |
 | **Training conflict gains a position that reverses the urgency** (§7) | CLEER allocates a provider's whole development compute to the reporting period by token share, which makes development 58% of the inventory in its worked example. Under the lifetime amortisation this document used, training is a small term. |
 | **Positioning changed** (§10) | Watershed has announced a design partnership with Sustainable AI Group to fill its Activity Tier's per-token gap with CLEER factors. That is the gap this document argued EcoLogits should fill. |
@@ -223,12 +223,12 @@ Sarathi-Serve (Agrawal et al. 2024, arXiv 2403.02310, Fig. 4) provides the physi
 **EcoLogits implementation.** `feat/prefill-energy-dag` adds a `gpu_prefill_energy` DAG asset returning a `RangeValue` bounded by two independent derivations:
 
 ```python
-path_a_low  = gpu_energy_per_token_value * PREFILL_EFFICIENCY_LOW  * input_token_count   # 0.15
-path_a_high = gpu_energy_per_token_value * PREFILL_EFFICIENCY_HIGH * input_token_count   # 0.25
+path_a_low  = gpu_energy_per_token_value * PREFILL_EFFICIENCY_LOW  * input_token_count   # 0.035 (was 0.15)
+path_a_high = gpu_energy_per_token_value * PREFILL_EFFICIENCY_HIGH * input_token_count   # 0.11  (was 0.25)
 path_b      = gpu_energy_per_token_value * t_prefill_s / decode_latency_per_token
 ```
 
-Path A treats prefill as 15–25% as energy-intensive per token as decode; Path B assumes the GPU draws its decode-average power for the duration of prefill. `request_it_energy` becomes `server_energy + gpu_required_count * (gpu_energy + gpu_prefill_energy)`.
+Path A treats prefill as a fixed fraction of decode's per-token energy — originally 15–25%, now 3.5–11% (see below); Path B assumes the GPU draws its decode-average power for the duration of prefill. `request_it_energy` becomes `server_energy + gpu_required_count * (gpu_energy + gpu_prefill_energy)`.
 
 > **Defect found and fixed (`b6ada3f`).** The branch computed the intercept as `PREFILL_INTERCEPT_BASE_MS * gpu_required_count` at both call sites, which inflated time-to-first-token up to 32× on a large MoE. The branch's own comment stated the contradiction in one line: `# fixed overhead per request (ms); scaled by gpu_required_count`. The shared expression is now extracted into `prefill_latency()`, the GPU scaling is removed, and `gpu_required_count` is dropped from both asset signatures.
 
@@ -242,7 +242,9 @@ Path A treats prefill as 15–25% as energy-intensive per token as decode; Path 
 | *EcoLogits, Sonnet 4.5* | Path B / Path A | | | *0.7% / 15–25%* |
 | *Watershed* | Asserted | | | *33%* |
 
-CLEER's 3.5–5.5% sits inside EcoLogits' range but 3–7× below Path A's bounds and 5–8× above Path B, and it rules out Watershed's 1:3 outright. One bias runs in EcoLogits' favour: CLEER prices prefill at *mean* serving power, which Annex B measures at 44–59% of TDP, whereas prefill is compute-bound and runs near peak. Correcting for that could roughly double CLEER's input energy, to ~7–11%, which is still below Path A's lower bound. **Path A's 0.15–0.25 is the part of the branch that the evidence does not support.**
+CLEER's 3.5–5.5% sits inside EcoLogits' range but 3–7× below Path A's bounds and 5–8× above Path B, and it rules out Watershed's 1:3 outright. One bias runs in EcoLogits' favour: CLEER prices prefill at *mean* serving power, which Annex B measures at 44–59% of TDP, whereas prefill is compute-bound and runs near peak. Correcting for that could roughly double CLEER's input energy, to ~7–11%, which is still below Path A's lower bound. **Path A's 0.15–0.25 was the part of the branch that the evidence did not support.**
+
+> **Path A recalibrated (`feat/prefill-energy-dag`).** `PREFILL_EFFICIENCY_LOW` is now 0.035 (CLEER's lowest, Sonnet 4.5) and `PREFILL_EFFICIENCY_HIGH` 0.11 (CLEER's highest, 5.5%, doubled for near-peak prefill power). The two-path `RangeValue` structure is unchanged. For Sonnet 4.5 at 5,000 input / 500 output tokens, request energy is now 0.72–2.33 Wh.
 
 ### 3.2 In-DC network gear (Gap #2)
 
@@ -340,17 +342,30 @@ The second row is the stronger check, because the reference is Google's own meas
 
 **This retires the "operational energy agrees well" finding** in §6. That agreement was between EcoLogits' ML.ENERGY regression and Watershed's Luccioni-derived defaults — both built on older A100- and H100-era measurements — and Watershed's hyperscaler default (0.96 Wh/1k) is itself 5–9× CLEER's Sonnet figure, depending on whether its intensity is read as including the host. Oviedo's ~25% validation of ML.ENERGY confirms the regression against its own data; it says nothing about current production serving.
 
-**Likely drivers, not yet decomposed:**
+**What drives the gap — tested against ML.ENERGY's current data.** The leaderboard's published per-model results (`ml-energy/leaderboard`, `public/data`) report `energy_per_token_joules` for the *whole deployment*: for example, 1,701 W across two B200s ÷ 470 tokens/s = 3.62 J. EcoLogits' regression is stated as per-GPU and is then multiplied by its GPU count, so a double count was the first suspect. **It is ruled out.** Across 259 H100 configurations, EcoLogits' `f_E` reproduces measured energy divided by GPU count with median ratios of 1.02, 0.95 and 0.93 for 8-, 4- and 2-GPU runs, while undivided deployment energy scales with GPU count (8.16, 3.78, 1.86). The fit was normalised per GPU and is faithful to its data.
 
-| Driver | EcoLogits | CLEER |
-|--------|-----------|-------|
-| Hardware generation | Regression fitted on H100 | B200/B300 for 2025+ models; H200 assumed earlier |
-| GPU count | Memory sizing at 16-bit weights, rounded up to a power of two: 16 GPUs here | Measured expert-parallel configurations, EP1–EP8 |
-| Batch | Fixed at 64 | Inverted from observed TPS, measured range 32–512 |
-| Model size | Shared placeholder range for unrelated models | kNN on capability, context and launch date, validated ~85% |
-| Multiplier structure | Per-GPU energy per token × GPU count | Total node power ÷ throughput |
+ML.ENERGY's own measurements span the gap. Qwen3-235B-A22B is the closest large mixture-of-experts model to EcoLogits' Sonnet placeholder:
 
-The last row deserves checking first. If ML.ENERGY's per-token energy was recorded per *deployment* rather than per GPU, multiplying it by a memory-derived GPU count would double-count — and 16× alone would cover most of the gap. That is a hypothesis, not a finding, and it can be settled directly against the ML.ENERGY data.
+| Configuration | Measured, Wh per 1,000 output tokens |
+|---------------|-------------------------------------:|
+| H100 × 8, batch 64 | 0.665 |
+| H100 × 8, batch 256 | 0.304 |
+| B200 × 4, batch 64 | 0.568 |
+| B200 × 4, batch 512 | 0.129 |
+| B200 × 4, batch 4,096 | 0.067 |
+| *EcoLogits for the same model (8 GPUs, batch 64)* | *0.425* |
+| *CLEER, Claude Sonnet 4.5* | *0.105* |
+
+At batch 64, EcoLogits is if anything *below* the measurement. At the batch sizes CLEER infers from observed throughput, and on current hardware, ML.ENERGY lands in CLEER's range. **The disagreement is therefore not between CLEER and ML.ENERGY; it is between ML.ENERGY and how EcoLogits samples it.** Three modelling choices compound:
+
+| Driver | Mechanism | Effect on Sonnet 4.5 |
+|--------|-----------|---------------------|
+| **Batch fixed at 64** | Measured energy per token keeps falling with batch, roughly as B^-0.4 to B^-0.7: 4.4× from batch 64 to 512 for Qwen3-235B on B200. | The largest single factor |
+| **Per-GPU floor in the fit** | `f_E = α·e^(βB)·P + γ` decays to the constant γ = 4.05 × 10⁻⁵ Wh per token per GPU by B ≈ 200, so raising the batch alone cannot follow the measured decline. On B200 at high batch, measured per-GPU energy falls to 1.7 × 10⁻⁵, under γ. | Floor of 0.65 Wh/1k at 16 GPUs — still 6× CLEER at infinite batch |
+| **GPU count from 16-bit weights on 80 GB** | 440B × 2 bytes × 1.2 → 16 H100s. FP8 on 80 GB gives 8; FP8 on B200 gives 4. | Multiplies the floor 2–4× |
+| H100-only, batch ≤512 filter | Excludes exactly the B200 and high-batch data where the curve keeps falling | Locks the first three in |
+
+Model size (44–132B active, a shared placeholder) adds the remaining 1.0–1.8× spread. The fix is a refit on the current leaderboard with B200 data, a power law in batch rather than an exponential with a per-GPU floor, and batch as a `RangeValue` (e.g. 64–512) rather than a constant. This is an engineering change to EcoLogits' sampling of an open dataset, not a dispute over measurements.
 
 **SNCF's comparison sits on top of this.** Impact'IA reads 2.5× EcoLogits on electricity (§3.5), and its operational core imports EcoLogits' regression. If CLEER is right, the frameworks that agree with one another are agreeing on a number an order of magnitude too high for frontier closed models on current hardware.
 
@@ -470,7 +485,7 @@ Findings from five source-verification passes, one adversarial fact-check, one p
 
 | Claim | Finding |
 |-------|---------|
-| Operational energy agrees well across frameworks; embodied is where divergence lives (previous §6) | **Retracted.** The agreement was between EcoLogits and Watershed, two sources resting on older H100-era measurements. CLEER, the first engine built on current-hardware measurements, puts EcoLogits 10–18× high for Claude Sonnet 4.5, and Google's own Gemini disclosure puts it 7.5–14× high. Operational energy is now the larger divergence. See §3.6. |
+| Operational energy agrees well across frameworks; embodied is where divergence lives (previous §6) | **Retracted.** The agreement was between EcoLogits and Watershed, two sources resting on older H100-era measurements. CLEER, the first engine built on current-hardware measurements, puts EcoLogits 10–18× high for Claude Sonnet 4.5, and Google's own Gemini disclosure puts it 7.5–14× high. Operational energy is now the larger divergence. The cause is EcoLogits' fixed batch of 64, a per-GPU floor in its fit, and 16-bit GPU sizing, not ML.ENERGY's data. See §3.6. |
 | EcoLogits and Impact'IA sit "roughly 4×" above Watershed's embodied node figure | 5–6×: 7,884 and 6,885 against 1,312. |
 | SCI for AI forbids market-based in its own text, ratified 17 Dec 2025 | The Exclusions clause exists only on the `dev` branch. The prohibition is real and normative but comes from ISO/IEC 21031:2024 Clause 12. The ratification claim is unverified — the repo's own status files say pre-draft. `main` also gives `SCI = C / R`. |
 | L.1801 mandates separate training/inference in Appendix III; units are per image and per second of video | The mandate is normative clause 8.1.6; all L.1801 appendices are informative. Units are byte-based examples; per-image and per-second are SCI for AI's units, conflated. Only climate change is a mandatory impact category. |
@@ -577,9 +592,9 @@ Reordered after the CLEER pass. The prefill bug is fixed; the first open item is
 |----------|-----|-----------|----------------------|
 | **0 — Free** | Three stale documentation items | Verification | The curl that now double-counts GPUs; the blog naming the superseded GPU source; the Mistral comparison stale by 3.6×. All quotable, all currently wrong. |
 | **1 — Bug** | ~~Prefill intercept scaled by GPU count~~ | Impact'IA workbook | **Done (`b6ada3f`).** Dropped `× gpu_required_count`, extracted `prefill_latency()`. |
-| **2 — Critical** | Reconcile GPU energy against CLEER and Google | CLEER | EcoLogits is 10–18× CLEER on Sonnet 4.5 and 7.5–14× Google's Gemini disclosure (§3.6). First check whether ML.ENERGY's per-token energy is per GPU or per deployment, since the ×16 GPU-count multiplier alone would explain most of it. Then test batch and hardware generation. CLEER's 16 directly measured open models are the cleanest benchmark set available, but the public data gives per-session totals with the token counts withheld. A per-token comparison needs the report's figures or a data-use agreement. |
+| **2 — Critical** | Refit GPU energy on current ML.ENERGY data | CLEER + ML.ENERGY | EcoLogits is 10–18× CLEER on Sonnet 4.5 and 7.5–14× Google's Gemini disclosure (§3.6). It is not a double count (ruled out against 259 configurations), and ML.ENERGY's own B200 high-batch data lands in CLEER's range. Refit with B200 data and a power law in batch, drop the per-GPU floor γ, make batch a `RangeValue` (64–512), and size GPUs at FP8. Validate on Qwen3-235B-A22B and against Google's 0.14 Wh. |
 | **3 — High** | Propagate embodied uncertainty as a `RangeValue` | Verification + CLEER | 3.5× spread across NVIDIA 164 / ADEME 273 / ResilioDB 366.5 / Boavizta 575 for the same H100. Keep the host tray **absolute** — CLEER shows that applying it as a ratio carries the GPU database's background into the host and cuts the node total by a third. |
-| **4 — Review** | Input-token prefill energy | Impact'IA + Watershed + CLEER | `feat/prefill-energy-dag` is correct, but CLEER's 3.5–5.5% input-to-output ratio sits well below Path A's 0.15–0.25. Lower Path A to ~0.04–0.11 (CLEER, then CLEER doubled for peak prefill power) before merge, or drop Path A and keep Path B as the low bound. |
+| **4 — Review** | Input-token prefill energy | Impact'IA + Watershed + CLEER | Path A recalibrated from 0.15–0.25 to 0.035–0.11 against CLEER (§3.1). Remaining work is review and merge. Revisit once roadmap item 2 changes the decode energy that Path A scales. |
 | **5 — Medium** | Machine-readable boundary declaration | L.1801 + SCI for AI | Stages in/out, functional unit, electricity basis, grid rung, embodied source. L.1801 clause 8.1.6 requires it; EcoLogits has all the inputs. CLEER's 640-vs-730 label mismatch shows why the grid rung belongs in it. |
 | **6 — Medium** | Additive market-based GWP | Watershed + L.1801 | Optional, never default, never replacing location-based, labelled so an SCI consumer discards it and an L.1801 practitioner prefers it. Would also unblock ecoact-RAI. |
 | **7 — Medium** | kgCO₂e/MTok normalisation helper | Watershed + SCI for AI | Both use per-token intensity; EcoLogits reports per request. ecoact-RAI already hand-rolls this as `sci_per_token`. It is also the open counterpart to the factor CLEER sells. |
@@ -667,7 +682,7 @@ Reordered after the CLEER pass. The prefill bug is fixed; the first open item is
 | Lees-Perasso et al., 2026 — GPU embodied impacts (ADEME, NegaOctet) | EcoLogits `GPU_EMBODIED_IMPACT_GWP` = 273 |
 | Li et al. — WUE water model | EcoLogits WCF |
 | Luccioni et al. — per-inference energy measurement | Watershed Activity Tier defaults |
-| ML.ENERGY Leaderboard, arXiv 2505.06371 | EcoLogits GPU energy regression (α, β, γ) |
+| ML.ENERGY Leaderboard, arXiv 2505.06371; current results in `ml-energy/leaderboard` `public/data` | EcoLogits GPU energy regression (α, β, γ); §3.6 gap decomposition |
 | Mistral AI, 2025 — global environmental standard for AI | Impact'IA training calibration; marginal vs average |
 | NegaOctet, 2023 — fibre network transfer, France | ecoact-responsible-ai network factor |
 | University of Louisville — storage study | Greenly storage model |
