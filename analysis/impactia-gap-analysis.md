@@ -754,7 +754,18 @@ ecoact-responsible-ai (`main` v0.1.20, `e711bde`) will be used to calculate AI e
 
 ### 10.3 Reduction levers for developer Cursor usage
 
-The requested $1,000 per-developer monthly cap, modelled as Cursor's hard stop from 2026-11, roughly halves 2027 team cost and emissions: $113,464 → $54,133, and 59,111 → 28,133 kgCO₂eq (−52%). It binds in 37 of 84 developer-months, and for the three heaviest users every month. It curbs volume, not intensity: if capped developers first downgrade from Opus to Sonnet, the same spend emits 25,308 kg (−57%), while a cap on Opus alone barely moves either cost or emissions (−3%). Cursor's own models (Composer, Grok) may keep working past the limit, so the avoided emissions are a ceiling. Source: `ecoact-data-management`, branch `feat/cursor-analytics-sep-2026`, commit `b5ad5ca`, report `team_ai_footprint_2026-10.html`. These figures inherit the current token weighting; a sensitivity on token weighting (item 1) is being run.
+The requested $1,000 per-developer monthly cap, modelled as Cursor's hard stop from 2026-11, roughly halves 2027 team cost and emissions: $113,464 → $54,133, and 59,111 → 28,133 kgCO₂eq (−52%). It binds in 37 of 84 developer-months, and for the three heaviest users every month. It curbs volume, not intensity: if capped developers first downgrade from Opus to Sonnet, the same spend emits 25,308 kg (−57%), while a cap on Opus alone barely moves either cost or emissions (−3%). Cursor's own models (Composer, Grok) may keep working past the limit, so the avoided emissions are a ceiling. Source: `ecoact-data-management`, branch `feat/cursor-analytics-sep-2026`, commit `b5ad5ca`, report `team_ai_footprint_2026-10.html`. These figures inherit the current token weighting.
+
+**The token formula matters more than the cap.** In the team's export, 91.8% of tokens are cache reads, 7.5% input (5.7% with cache write) and 0.7% output, so the weighting of cache reads decides the result. Re-weighting per plan item 1 — input and cache writes at `w_in` of an output token, cache reads at `w_in × w_cache` — gives, from the same data (commit `c01a6d0`):
+
+| Weighting (`w_in`, `w_cache`) | To date, kgCO₂eq | 2027 no cap | 2027 $1,000 hard stop | 2027 vs current |
+|---|---:|---:|---:|---:|
+| Current (1, 1/6) | 8,526 | 59,111 | 28,133 | — |
+| Aligned low (0.035, 0.10) | 475 | 3,236 | 1,540 | −94.5% |
+| Aligned central (0.055, 0.10) | 596 | 4,064 | 1,934 | −93.1% |
+| Aligned high (0.11, 0.50) | 2,399 | 16,860 | 8,025 | −71.5% |
+
+The cap's relative effect is the same under every weighting (−52%), and cost and the 37 binding developer-months do not change, because binding depends on spend. Its absolute saving falls from 30,978 to 2,130 kgCO₂eq under aligned central. Item 1 changes the reported footprint by 71–95%. The cap cuts it by about half on top of whichever formula is used. The current formula should be stated as an upper bound until item 1 ships. The sensitivity reweights emissions per model class only; it keeps EcoLogits' per-token rates, including the 10–18× operational gap in §3.6.
 
 Complementary levers: soft limits with pace alerts, Auto or Router as the default model, reasoning effort set by task, caps on turns and file reads, and Wh per merged change tracked as the team's intensity metric.
 
